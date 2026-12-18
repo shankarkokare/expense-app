@@ -1,0 +1,31 @@
+# Start it from the GitHub app or github.com: Actions → Build Android APK → Run workflow.
+# Needs the repository secret EXPO_TOKEN (expo.dev → Account settings → Access tokens).
+# The build itself runs on Expo (EAS); download the APK from expo.dev or the Expo Services app.
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v5
+
+      - name: Set up Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+
+      - name: Set up Expo (EAS)
+        uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - name: Install packages
+        run: npm install --no-audit --no-fund
+
+      - name: Start the Android build on Expo
+        run: eas build --platform android --profile preview --non-interactive --no-wait
