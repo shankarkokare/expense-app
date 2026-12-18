@@ -117,6 +117,7 @@ export function Button({ title, onPress, variant = 'primary', loading, disabled,
         styles.btn,
         small && styles.btnSmall,
         { backgroundColor: bg, borderColor: variant === 'outline' ? colors.primary : bg },
+        variant === 'primary' && !small && styles.btnShadow,
         (disabled || loading) && { opacity: 0.5 },
         style,
       ]}
@@ -221,12 +222,13 @@ export function Loader() {
 
 export function Stat({ label, value, icon, color = colors.primary, onPress }) {
   return (
-    <Card onPress={onPress} style={{ flexDirection: 'row', alignItems: 'center' }}>
-      <View style={[styles.statIcon, { backgroundColor: color + '1A' }]}>
-        <Ionicons name={icon} size={22} color={color} />
+    <Card onPress={onPress} style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: color + '0A', borderColor: color + '2E', overflow: 'hidden' }}>
+      <View style={{ position: 'absolute', right: -16, top: -16, width: 64, height: 64, borderRadius: 32, backgroundColor: color + '12' }} />
+      <View style={[styles.statIcon, { backgroundColor: color }]}>
+        <Ionicons name={icon} size={22} color="#fff" />
       </View>
       <View style={{ flex: 1 }}>
-        <Text style={styles.statValue}>{value}</Text>
+        <Text style={[styles.statValue, { color }]}>{value}</Text>
         <Text style={styles.statLabel}>{label}</Text>
       </View>
     </Card>
@@ -240,16 +242,16 @@ export const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center' },
   card: {
     backgroundColor: colors.card,
-    borderRadius: 16,
-    padding: 14,
+    borderRadius: 20,
+    padding: 16,
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: '#EDF1EF',
+    borderColor: '#E6EEEA',
     shadowColor: '#0B3D2A',
-    shadowOpacity: 0.06,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 3 },
-    elevation: 2,
+    shadowOpacity: 0.08,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 3,
   },
   footer: {
     backgroundColor: '#fff',
@@ -272,49 +274,59 @@ export const styles = StyleSheet.create({
     marginRight: 10,
   },
   btn: {
-    height: 48,
-    borderRadius: 12,
+    height: 50,
+    borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 18,
     borderWidth: 1.5,
   },
-  btnSmall: { height: 38, borderRadius: 10, paddingHorizontal: 12 },
-  btnText: { fontSize: 16, fontWeight: '600' },
+  btnShadow: { shadowColor: colors.primary, shadowOpacity: 0.28, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 4 },
+  btnSmall: { height: 38, borderRadius: 12, paddingHorizontal: 14 },
+  btnText: { fontSize: 16, fontWeight: '700' },
   label: { fontSize: 13, fontWeight: '600', color: colors.muted, marginBottom: 6 },
   input: {
     backgroundColor: '#fff',
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 12,
+    borderRadius: 14,
     paddingHorizontal: 14,
     paddingVertical: 12,
     fontSize: 16,
     color: colors.text,
+    backgroundColor: '#FBFCFB',
   },
   badge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 20, alignSelf: 'flex-start' },
   badgeText: { fontSize: 12, fontWeight: '700' },
   chip: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 20,
+    paddingHorizontal: 15,
+    paddingVertical: 9,
+    borderRadius: 22,
     backgroundColor: '#fff',
     borderWidth: 1,
     borderColor: colors.border,
     marginRight: 8,
     marginBottom: 8,
   },
-  chipOn: { backgroundColor: colors.primary, borderColor: colors.primary },
-  chipText: { fontSize: 14, color: colors.text, fontWeight: '500' },
-  title: { fontSize: 18, fontWeight: '700', color: colors.text, marginBottom: 10, marginTop: 6 },
+  chipOn: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+    shadowColor: colors.primary,
+    shadowOpacity: 0.3,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 3,
+  },
+  chipText: { fontSize: 14, color: colors.text, fontWeight: '600' },
+  title: { fontSize: 19, fontWeight: '800', color: colors.text, marginBottom: 10, marginTop: 8 },
   field: { paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: colors.border },
   fieldLabel: { fontSize: 12, color: colors.muted, marginBottom: 2 },
   fieldValue: { fontSize: 15, color: colors.text },
   empty: { alignItems: 'center', padding: 40 },
   emptyText: { color: colors.muted, marginTop: 10, fontSize: 15, textAlign: 'center' },
-  statIcon: { width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center', marginRight: 12 },
-  statValue: { fontSize: 20, fontWeight: '700', color: colors.text },
+  statIcon: { width: 48, height: 48, borderRadius: 16, alignItems: 'center', justifyContent: 'center', marginRight: 12 },
+  statValue: { fontSize: 21, fontWeight: '800', color: colors.text },
   statLabel: { fontSize: 13, color: colors.muted, marginTop: 2 },
 });

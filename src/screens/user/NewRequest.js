@@ -134,7 +134,7 @@ export default function NewRequest({ navigation, route }) {
         : 'Your request has been sent to the admin for approval.';
       Alert.alert('Submitted', failed ? `${okMsg} But ${failed} bill(s) failed to upload. Open the expense to try again.` : okMsg);
       if (navigation.canGoBack()) navigation.goBack();
-      else navigation.navigate('My Requests');
+      else navigation.navigate('Main', { screen: 'Home' });
     } catch (e) {
       Alert.alert(isDuplicateError(e) ? 'Expense already exists' : 'Error', e.message);
     } finally {

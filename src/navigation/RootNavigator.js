@@ -32,6 +32,7 @@ import NewRequest from '../screens/user/NewRequest';
 import ExpenseDetail from '../screens/common/ExpenseDetail';
 import ProfileScreen from '../screens/common/ProfileScreen';
 import ReportsScreen from '../screens/common/ReportsScreen';
+import HomeScreen from '../screens/common/HomeScreen';
 
 import FarmsScreen from '../screens/farm/FarmsScreen';
 import FarmDetail from '../screens/farm/FarmDetail';
@@ -98,13 +99,17 @@ function makeTabs(tabs, useBadges = noBadges) {
         screenOptions={({ route }) => ({
           tabBarActiveTintColor: colors.primary,
           tabBarInactiveTintColor: colors.muted,
-          tabBarLabelStyle: { fontSize: 11, fontWeight: '600' },
-          tabBarStyle: { borderTopColor: colors.border, paddingTop: 4 },
+          tabBarLabelStyle: { fontSize: 11, fontWeight: '700' },
+          tabBarStyle: { borderTopWidth: 0, paddingTop: 6, height: 64, paddingBottom: 8, backgroundColor: '#fff', elevation: 16, shadowColor: '#0B3D2A', shadowOpacity: 0.1, shadowRadius: 12, shadowOffset: { width: 0, height: -3 } },
+          tabBarIcon: ({ color, size, focused }) => (
+            <View style={{ backgroundColor: focused ? colors.primaryLight : 'transparent', borderRadius: 14, paddingHorizontal: 14, paddingVertical: 3 }}>
+              <Ionicons name={(tabs.find((t) => t[0] === route.name)[2] || '').replace(focused ? '-outline' : '@@', '')} size={size - 2} color={color} />
+            </View>
+          ),
           headerShadowVisible: false,
           headerStyle: { backgroundColor: colors.bg },
           headerTitleAlign: 'left',
-          headerTitleStyle: { color: colors.text },
-          tabBarIcon: ({ color, size }) => <Ionicons name={tabs.find((t) => t[0] === route.name)[2]} size={size} color={color} />,
+          headerTitleStyle: { color: colors.text, fontWeight: '800', fontSize: 20 },
           tabBarBadge: badges[route.name] ? badges[route.name] : undefined,
           headerRight: () => (
             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
@@ -125,7 +130,7 @@ function makeTabs(tabs, useBadges = noBadges) {
 }
 
 const AdminTabs = makeTabs([
-  ['Dashboard', AdminDashboard, 'grid-outline'],
+  ['Home', HomeScreen, 'home-outline'],
   ['Requests', AdminRequests, 'document-text-outline'],
   ['Events', EventsScreen, 'calendar-outline'],
   ['Money', LoansScreen, 'wallet-outline'],
@@ -134,15 +139,16 @@ const AdminTabs = makeTabs([
 ], useAdminBadges);
 
 const SupervisorTabs = makeTabs([
+  ['Home', HomeScreen, 'home-outline'],
   ['Tasks', SupervisorTasks, 'construct-outline'],
   ['Events', EventsScreen, 'calendar-outline'],
-  ['Settlements', SupervisorSettlements, 'cash-outline'],
   ['Farms', FarmsScreen, 'leaf-outline'],
   ['Money', LoansScreen, 'wallet-outline'],
   ['Reports', ReportsScreen, 'pie-chart-outline'],
 ], useSupervisorBadges);
 
 const UserTabs = makeTabs([
+  ['Home', HomeScreen, 'home-outline'],
   ['My Requests', MyRequests, 'list-outline'],
   ['Events', EventsScreen, 'calendar-outline'],
   ['Farms', FarmsScreen, 'leaf-outline'],
@@ -209,7 +215,7 @@ export default function RootNavigator() {
       <VoiceAssistant profile={profile} />
       {profile.role === 'admin' ? <ExpenseKeyBackfill profile={profile} /> : null}
       <Stack.Navigator screenOptions={stackOpts}>
-      <Stack.Screen name="Home" component={Home} options={{ headerShown: false }} />
+      <Stack.Screen name="Main" component={Home} options={{ headerShown: false }} />
       <Stack.Screen name="ExpenseDetail" component={ExpenseDetail} options={{ title: 'Expense Request' }} />
       <Stack.Screen name="Profile" component={ProfileScreen} options={{ title: 'My Profile' }} />
       <Stack.Screen name="FarmDetail" component={FarmDetail} options={{ title: 'Farm' }} />
@@ -239,11 +245,14 @@ export default function RootNavigator() {
           />
           <Stack.Screen name="Users" component={AdminUsers} options={{ title: 'Users & Supervisors' }} />
           <Stack.Screen name="Settlements" component={AdminSettlements} options={{ title: 'Settlements' }} />
+          <Stack.Screen name="Dashboard" component={AdminDashboard} options={{ title: 'Insights' }} />
           <Stack.Screen name="SupervisorFunds" component={SupervisorFunds} options={{ title: 'Supervisor Funds' }} />
           <Stack.Screen name="Vendors" component={AdminVendors} options={{ title: 'Vendors' }} />
           <Stack.Screen name="WhatsAppInbox" component={WhatsAppInbox} options={{ title: 'WhatsApp Bills to Match' }} />
         </>
-      ) : null}
+      ) : (
+        <Stack.Screen name="Settlements" component={SupervisorSettlements} options={{ title: profile.role === 'supervisor' ? 'Settlements & advance' : 'Settlements' }} />
+      )}
       </Stack.Navigator>
     </>
   );

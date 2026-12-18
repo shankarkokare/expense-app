@@ -49,6 +49,7 @@ export default function AdminMore({ navigation }) {
         badge={toSettle.length}
         onPress={() => navigation.navigate('Settlements')}
       />
+      <Row icon="analytics-outline" color="#2D6CDF" title="Insights" sub="Dashboard, spending charts and totals" onPress={() => navigation.navigate('Dashboard')} />
       <Row icon="wallet-outline" color="#1B7F5A" title="Supervisor funds" sub="Give advances · see balances" onPress={() => navigation.navigate('SupervisorFunds')} />
       <Row icon="people-outline" color={colors.info} title="Users & Supervisors" sub={`${users.length - 1 > 0 ? users.length - 1 : 0} accounts`} badge={pendingUsers} onPress={() => navigation.navigate('Users')} />
       <Row icon="list-outline" color="#D98A00" title="Dropdown lists" sub="Farm types · fertilizers · children · expense items" onPress={() => navigation.navigate('MasterLists')} />

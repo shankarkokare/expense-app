@@ -3,7 +3,6 @@ import { View, Text } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import Svg, { Path, Circle, Rect, Line, Text as SvgText } from 'react-native-svg';
 import { Card, Chips, Title, useLayout, styles as ui } from './ui';
-import Select from './Select';
 import { colors, CATEGORIES, SUBCATEGORIES } from '../theme';
 import { money, moneyShort, spentAmount, expDate } from '../utils/format';
 
@@ -147,7 +146,7 @@ export function SpendReport({ expenses, title = 'Spending by category' }) {
   const { isTablet } = useLayout();
   const [period, setPeriod] = useState('month');
   const [basis, setBasis] = useState('approved');
-  const [chart, setChart] = useState('none'); // charts are hidden until the user picks one
+  const [chart, setChart] = useState('category');
 
   const r = useMemo(() => {
     const statuses = BASIS_STATUSES[basis];
@@ -231,27 +230,35 @@ export function SpendReport({ expenses, title = 'Spending by category' }) {
 
   const trendTitle = period === 'month' ? 'Last 6 months' : period === 'all' ? 'Last 12 months' : 'Monthly trend';
 
+  const cats = r.byCat.filter((c) => c.value > 0).sort((a, b) => b.value - a.value);
   const donutCard = (
-    <Card style={{ flex: 1 }}>
-      {chart === 'category' ? <Donut data={r.byCat} /> : null}
-      <View style={{ marginTop: chart === 'category' ? 14 : 0 }}>
-        {r.byCat.map((c) => (
-          <View key={c.key} style={[ui.row, { justifyContent: 'space-between', paddingVertical: 6 }]}>
-            <View style={ui.row}>
-              <View style={{ width: 12, height: 12, borderRadius: 3, backgroundColor: c.color, marginRight: 8 }} />
-              <Text style={{ color: colors.text, fontWeight: '600' }}>{c.label}</Text>
-              <Text style={{ color: colors.muted, marginLeft: 6 }}>({c.count})</Text>
+    <Card style={{ flex: 1, padding: 18 }}>
+      {cats.length ? <Donut data={r.byCat} size={200} thickness={28} /> : null}
+      <View style={{ marginTop: cats.length ? 18 : 0 }}>
+        {cats.length === 0 ? <Text style={{ color: colors.muted, textAlign: 'center', paddingVertical: 20 }}>No spending in this period.</Text> : null}
+        {cats.map((c) => {
+          const pct = r.total ? c.value / r.total : 0;
+          return (
+            <View key={c.key} style={{ marginBottom: 14 }}>
+              <View style={[ui.row, { marginBottom: 6 }]}>
+                <View style={{ width: 34, height: 34, borderRadius: 11, backgroundColor: c.color + '1F', alignItems: 'center', justifyContent: 'center', marginRight: 10 }}>
+                  <Ionicons name={c.icon} size={18} color={c.color} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ color: colors.text, fontWeight: '700' }}>{c.label}</Text>
+                  <Text style={{ color: colors.muted, fontSize: 12 }}>{c.count} expense{c.count === 1 ? '' : 's'}</Text>
+                </View>
+                <View style={{ alignItems: 'flex-end' }}>
+                  <Text style={{ color: colors.text, fontWeight: '800' }}>{money(c.value)}</Text>
+                  <Text style={{ color: c.color, fontSize: 12, fontWeight: '700' }}>{Math.round(pct * 100)}%</Text>
+                </View>
+              </View>
+              <View style={{ height: 8, backgroundColor: c.color + '1A', borderRadius: 4, marginLeft: 44 }}>
+                <View style={{ height: 8, width: `${Math.max(2, pct * 100)}%`, backgroundColor: c.color, borderRadius: 4 }} />
+              </View>
             </View>
-            <Text style={{ color: colors.text }}>
-              {money(c.value)}
-              <Text style={{ color: colors.muted }}>  {r.total ? Math.round((c.value / r.total) * 100) : 0}%</Text>
-            </Text>
-          </View>
-        ))}
-        <View style={[ui.row, { justifyContent: 'space-between', paddingTop: 8, borderTopWidth: 1, borderTopColor: colors.border, marginTop: 4 }]}>
-          <Text style={{ fontWeight: '700', color: colors.text }}>Total</Text>
-          <Text style={{ fontWeight: '700', color: colors.text }}>{money(r.total)}</Text>
-        </View>
+          );
+        })}
       </View>
     </Card>
   );
@@ -357,27 +364,42 @@ export function SpendReport({ expenses, title = 'Spending by category' }) {
     </Card>
   ) : null;
 
+  const count = r.byCat.reduce((t, c) => t + c.count, 0);
+  const top = cats[0];
+  const views = [
+    { key: 'category', label: 'Categories', icon: 'pie-chart-outline' },
+    { key: 'trend', label: 'Trend', icon: 'bar-chart-outline' },
+    ...(farmCard ? [{ key: 'farm', label: 'Farm', icon: 'leaf-outline' }] : []),
+    ...(childCard ? [{ key: 'child', label: 'Child', icon: 'happy-outline' }] : []),
+  ];
   return (
     <View>
       <Title>{title}</Title>
       <Chips options={PERIODS} value={period} onChange={setPeriod} />
+
+      {/* headline */}
+      <View style={{ backgroundColor: colors.primaryDark, borderRadius: 24, padding: 20, marginBottom: 14, overflow: 'hidden' }}>
+        <View style={{ position: 'absolute', right: -40, top: -40, width: 160, height: 160, borderRadius: 80, backgroundColor: 'rgba(255,255,255,0.08)' }} />
+        <View style={{ position: 'absolute', right: 50, bottom: -60, width: 120, height: 120, borderRadius: 60, backgroundColor: 'rgba(255,255,255,0.06)' }} />
+        <Text style={{ color: 'rgba(255,255,255,0.8)', fontWeight: '600' }}>Total spent · {(PERIODS.find((p) => p.key === period) || {}).label}</Text>
+        <Text style={{ color: '#fff', fontSize: 34, fontWeight: '800', marginTop: 4 }}>{money(r.total)}</Text>
+        <View style={[ui.row, { marginTop: 12 }]}>
+          <View style={{ backgroundColor: 'rgba(255,255,255,0.14)', borderRadius: 12, paddingHorizontal: 10, paddingVertical: 6, marginRight: 8 }}>
+            <Text style={{ color: '#fff', fontWeight: '700' }}>{count} expense{count === 1 ? '' : 's'}</Text>
+          </View>
+          {top ? (
+            <View style={{ backgroundColor: 'rgba(255,255,255,0.14)', borderRadius: 12, paddingHorizontal: 10, paddingVertical: 6, flexShrink: 1 }}>
+              <Text style={{ color: '#fff', fontWeight: '700' }} numberOfLines={1}>
+                Most on {top.label} · {r.total ? Math.round((top.value / r.total) * 100) : 0}%
+              </Text>
+            </View>
+          ) : null}
+        </View>
+      </View>
+
       <Chips options={BASIS} value={basis} onChange={setBasis} />
-      {donutCard}
-      <Select
-        label="Show chart"
-        value={chart}
-        options={[
-          { key: 'none', label: 'No chart', icon: 'eye-off-outline' },
-          { key: 'category', label: 'Category share (donut)', icon: 'pie-chart-outline' },
-          { key: 'trend', label: 'Monthly trend & top vendors', icon: 'bar-chart-outline' },
-          ...(farmCard ? [{ key: 'farm', label: 'Farm expenses by type', icon: 'leaf-outline' }] : []),
-          ...(childCard ? [{ key: 'child', label: 'Child expenses by type', icon: 'happy-outline' }] : []),
-        ]}
-        onChange={setChart}
-      />
-      {chart === 'trend' ? trendCard : null}
-      {chart === 'farm' ? farmCard : null}
-      {chart === 'child' ? childCard : null}
+      <Chips options={views} value={views.some((v) => v.key === chart) ? chart : 'category'} onChange={setChart} />
+      {chart === 'trend' ? trendCard : chart === 'farm' && farmCard ? farmCard : chart === 'child' && childCard ? childCard : donutCard}
     </View>
   );
 }

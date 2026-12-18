@@ -173,6 +173,7 @@ async function reviewApprovals(ctx) {
     { key: 'reject', label: lang === 'mr' ? 'नामंजूर' : 'Reject', words: WORDS.reject }, // checked first: "नामंजूर" contains "मंजूर"
     { key: 'approve', label: lang === 'mr' ? 'मंजूर' : 'Approve', words: WORDS.approve },
     { key: 'skip', label: lang === 'mr' ? 'पुढे' : 'Skip', words: WORDS.skip },
+    { key: 'open', label: lang === 'mr' ? 'उघडा' : 'Open', words: WORDS.open },
   ];
   const parseDecision = (alts) => {
     for (const a of alts) {
@@ -180,6 +181,7 @@ async function reviewApprovals(ctx) {
       if (WORDS.reject.some((w) => t.includes(norm(w)))) return 'reject';
       if (WORDS.approve.some((w) => t.includes(norm(w)))) return 'approve';
       if (WORDS.skip.some((w) => t.includes(norm(w)))) return 'skip';
+      if (WORDS.open.some((w) => t.includes(norm(w)))) return 'open';
     }
     return pickOption(alts, decideOpts) ?? undefined;
   };
@@ -197,6 +199,11 @@ async function reviewApprovals(ctx) {
       })
     );
     const choice = await io.ask({ text: T.decide, options: decideOpts, parse: parseDecision });
+    if (choice === 'open') {
+      await io.say(T.opening);
+      ctx.openExpense(e.id); // shows the expense on screen and ends the assistant
+      throw CANCEL;
+    }
     if (choice === 'skip') {
       await io.say(T.skipped);
       continue;

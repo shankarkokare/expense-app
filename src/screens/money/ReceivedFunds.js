@@ -247,7 +247,7 @@ export default function ReceivedFunds({ profile }) {
                     </TouchableOpacity>
                   ) : null}
                   {!anyLinked ? (
-                    <Text style={{ color: colors.muted, fontSize: 13 }}>Not used yet. Choose it as the source of funds when paying an expense, or under "Paid from received funds" in Personal Expense.</Text>
+                    <Text style={{ color: colors.muted, fontSize: 13 }}>Not used yet. Choose it as the source of funds when paying an expense, or under "Paid from received funds" in Pocket Money.</Text>
                   ) : null}
                   {linkedExp.map((u) => (
                     <TouchableOpacity key={u.id} onPress={() => navigation.navigate('ExpenseDetail', { id: u.expenseId })} style={[ui.row, { paddingVertical: 4 }]}>
@@ -264,7 +264,7 @@ export default function ReceivedFunds({ profile }) {
                     <View key={p.id} style={[ui.row, { paddingVertical: 4 }]}>
                       <Ionicons name="person-outline" size={15} color="#C2185B" style={{ marginRight: 6 }} />
                       <Text style={{ color: colors.text, fontSize: 13, flex: 1 }}>
-                        {fmtDate(p.date)} · Personal: {p.party}
+                        {fmtDate(p.date)} · Pocket money: {p.party}
                         {p.note ? ` · ${p.note}` : ''}
                       </Text>
                       <Text style={{ color: colors.text, fontSize: 13, fontWeight: '600' }}>{money(p.amount)}</Text>

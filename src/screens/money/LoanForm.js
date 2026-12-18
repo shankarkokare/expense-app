@@ -13,7 +13,7 @@ export default function LoanForm({ route, navigation }) {
   const { profile } = useAuth();
   const existing = route.params?.loan;
   const [f, setF] = useState({
-    type: existing?.type || 'lent',
+    type: existing?.type || route.params?.type || 'lent',
     partyType: existing?.partyType || 'friend',
     partyName: existing?.partyName || '',
     partyPhone: existing?.partyPhone || '',

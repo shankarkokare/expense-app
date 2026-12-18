@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { View, Text, Alert, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useMoneyEntries } from '../../hooks';
-import { addMoneyEntry, deleteMoneyEntry } from '../../services/db';
+import { useMoneyEntries, useMasterItems } from '../../hooks';
+import { addMoneyEntry, deleteMoneyEntry, addMasterItem } from '../../services/db';
+import Select from '../../components/Select';
 import { Card, Chips, Button, Title, Input, Empty, Loader, Label, Grid, styles as ui } from '../../components/ui';
 import DateField from '../../components/DateField';
 import { colors } from '../../theme';
@@ -19,7 +20,7 @@ function Tile({ label, value, color, sub }) {
   );
 }
 
-const blank = () => ({ direction: 'out', amount: '', date: todayISO(), party: '', mode: 'UPI', note: '' });
+const blank = () => ({ direction: 'out', amount: '', date: todayISO(), party: '', mode: 'UPI', note: '', holderId: null });
 
 // Share market / Pratima book: loads only this book's entries
 export default function MoneyBook({ book, profile }) {
@@ -31,10 +32,31 @@ export default function MoneyBook({ book, profile }) {
   const [busy, setBusy] = useState(false);
   const [who, setWho] = useState('all');
   const [dirFilter, setDirFilter] = useState('all');
-  if (!entries) return <Loader />;
+  const [holderFilter, setHolderFilter] = useState('all');
+  const [newHolder, setNewHolder] = useState(null); // admin / supervisor adding an account holder
+  const masters = useMasterItems();
+  if (!entries || !masters) return <Loader />;
+
+  // Share market: account holders (admin & supervisors add them; Dropdown lists → Share account holders)
+  const isShare = book === 'share';
+  const canAddHolder = ['admin', 'supervisor'].includes(profile.role);
+  const holders = masters.filter((m) => m.list === 'shareHolder' && m.active !== false).sort((a, b) => a.name.localeCompare(b.name));
+  const holderName = (id) => (holders.find((h) => h.id === id) || {}).name || '';
+  const saveHolder = async () => {
+    const n = (newHolder || '').trim();
+    if (!n) return;
+    if (holders.some((h) => h.name.toLowerCase() === n.toLowerCase())) return Alert.alert('Already added', `"${n}" is already an account holder.`);
+    try {
+      const ref = await addMasterItem(profile, 'shareHolder', n);
+      setF((x) => ({ ...x, holderId: ref.id }));
+      setNewHolder(null);
+    } catch (e) {
+      Alert.alert('Error', e.message);
+    }
+  };
 
   const set = (k) => (v) => setF((s) => ({ ...s, [k]: v }));
-  const scoped = entries.filter((e) => who === 'all' || e.createdBy === who);
+  const scoped = entries.filter((e) => (who === 'all' || e.createdBy === who) && (!isShare || holderFilter === 'all' || (e.holderId || '__none') === holderFilter));
   const s = bookSummary(scoped, todayISO().slice(0, 7));
   const dirLabel = (k) => meta.directions.find((d) => d.key === k)?.label || k;
   const list = sortEntries(scoped.filter((e) => dirFilter === 'all' || e.direction === dirFilter));
@@ -45,7 +67,7 @@ export default function MoneyBook({ book, profile }) {
     if (!isISODate(f.date)) return Alert.alert('Date', 'Choose a date.');
     setBusy(true);
     try {
-      await addMoneyEntry(profile, book, { ...f, mode: f.direction === 'value' ? '' : f.mode });
+      await addMoneyEntry(profile, book, { ...f, mode: f.direction === 'value' ? '' : f.mode, ...(isShare && f.holderId ? { holderId: f.holderId, holderName: holderName(f.holderId) } : { holderId: null }) });
       setF(blank());
       setAdding(false);
     } catch (e) {
@@ -86,6 +108,13 @@ export default function MoneyBook({ book, profile }) {
         <Chips options={[{ key: 'all', label: 'Everyone' }, ...creators.map(([id, name]) => ({ key: id, label: name, icon: 'person-outline' }))]} value={who} onChange={setWho} />
       ) : null}
 
+      {isShare && holders.length ? (
+        <Chips
+          options={[{ key: 'all', label: 'All holders' }, ...holders.map((h) => ({ key: h.id, label: h.name, icon: 'person-circle-outline' })), ...(entries.some((e) => !e.holderId) ? [{ key: '__none', label: 'No holder' }] : [])]}
+          value={holderFilter}
+          onChange={setHolderFilter}
+        />
+      ) : null}
       <Grid items={tiles} keyExtractor={(t) => t.label} renderItem={(t) => <Tile {...t} />} />
 
       {adding ? (
@@ -101,6 +130,31 @@ export default function MoneyBook({ book, profile }) {
             placeholder="e.g. 25000"
           />
           <DateField label="Date" value={f.date} onChange={set('date')} />
+          {isShare ? (
+            <>
+              <Select
+                label="Account holder"
+                value={f.holderId || '__none'}
+                options={[{ key: '__none', label: 'Not set', icon: 'remove-circle-outline' }, ...holders.map((h) => ({ key: h.id, label: h.name, icon: 'person-circle-outline' }))]}
+                onChange={(k) => set('holderId')(k === '__none' ? null : k)}
+                emptyText="No account holders yet."
+              />
+              {canAddHolder ? (
+                newHolder != null ? (
+                  <View style={[ui.row, { marginTop: -6, marginBottom: 12 }]}>
+                    <View style={{ flex: 1, marginRight: 8 }}>
+                      <Input value={newHolder} onChangeText={setNewHolder} placeholder="Account holder name" autoFocus />
+                    </View>
+                    <Button small title="Add" onPress={saveHolder} style={{ marginBottom: 14 }} />
+                  </View>
+                ) : (
+                  <Text style={{ color: colors.primary, marginTop: -8, marginBottom: 12 }} onPress={() => setNewHolder('')}>
+                    + Add account holder
+                  </Text>
+                )
+              ) : null}
+            </>
+          ) : null}
           <Input label={meta.partyLabel} value={f.party} onChangeText={set('party')} placeholder={meta.partyPlaceholder} />
           {f.direction !== 'value' ? (
             <>
@@ -136,6 +190,7 @@ export default function MoneyBook({ book, profile }) {
                   </Text>
                   <Text style={{ color: colors.muted, fontSize: 12 }}>
                     {fmtDate(e.date)}
+                    {e.holderName ? ` · ${e.holderName}` : ''}
                     {e.party ? ` · ${e.party}` : ''}
                     {e.mode ? ` · ${e.mode}` : ''}
                     {isAdmin && who === 'all' && creators.length > 1 ? ` · by ${e.createdByName}` : ''}

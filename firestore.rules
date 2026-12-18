@@ -317,7 +317,7 @@ service cloud.firestore {
       function canEditList(list) { return isAdmin() || isSupervisor(); }
       allow read: if approved();
       allow create: if approved()
-        && request.resource.data.list in ['farmType', 'fertilizer', 'insecticide', 'workType', 'tillingType', 'unit', 'person', 'child', 'expenseItem', 'fundType']
+        && request.resource.data.list in ['farmType', 'fertilizer', 'insecticide', 'workType', 'tillingType', 'unit', 'person', 'child', 'expenseItem', 'fundType', 'shareHolder']
         && canEditList(request.resource.data.list)
         && request.resource.data.name is string && request.resource.data.name.size() > 0
         && request.resource.data.createdBy == request.auth.uid;
@@ -375,7 +375,7 @@ service cloud.firestore {
     // Share market & Pratima money books: admin sees all, others their own
     match /moneyEntries/{entryId} {
       function validEntry(d) {
-        return d.book in ['share', 'pratima', 'personal', 'received']
+        return d.book in ['share', 'pratima', 'personal', 'received', 'gold']
           && d.direction in ['out', 'in', 'value']
           && d.amount is number && d.amount >= 0 && (d.direction == 'value' || d.amount > 0)
           && d.date is string && d.date.size() == 10;

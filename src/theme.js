@@ -2,7 +2,8 @@ export const colors = {
   primary: '#1B7F5A',
   primaryDark: '#14603F',
   primaryLight: '#E3F2EC',
-  bg: '#F4F6F5',
+  bg: '#F1F5F3',
+  accent: '#FFB300', // highlights on the home page
   card: '#FFFFFF',
   text: '#1A1F1C',
   muted: '#6B7570',
@@ -15,8 +16,8 @@ export const colors = {
 export const CATEGORIES = [
   { key: 'home', label: 'Home', icon: 'home-outline', color: '#2D6CDF' },
   { key: 'farm', label: 'Farm', icon: 'leaf-outline', color: '#1B7F5A' },
-  { key: 'child', label: 'Child', icon: 'happy-outline', color: '#C2185B' },
-  { key: 'personal', label: 'Personal', icon: 'person-outline', color: '#C2185B' },
+  { key: 'child', label: 'Child', icon: 'happy-outline', color: '#F4511E' },
+  { key: 'personal', label: 'Personal', icon: 'person-outline', color: '#AB47BC' },
   { key: 'other', label: 'Other', icon: 'apps-outline', color: '#D98A00' },
   { key: 'vehicle', label: 'Car / 2-wheeler', icon: 'car-outline', color: '#455A64' },
   { key: 'gift', label: 'Gifts', icon: 'gift-outline', color: '#E91E63' },
@@ -166,10 +167,11 @@ export const MASTER_LISTS = {
   fertilizer: { title: 'Fertilizers', icon: 'flask-outline', editors: ['admin', 'supervisor'], placeholder: 'e.g. Urea, DAP, Potash' },
   tillingType: { title: 'Tilling types', icon: 'construct-outline', editors: ['admin', 'supervisor'], placeholder: 'e.g. Ploughing, Rotavator, Harrowing' },
   unit: { title: 'Units', icon: 'scale-outline', editors: ['admin', 'supervisor'], placeholder: 'e.g. Litre, Packet, Tonne' },
-  person: { title: 'Persons (personal expense)', icon: 'people-outline', editors: ['admin', 'supervisor'], placeholder: 'e.g. Pratima' },
+  person: { title: 'Persons (pocket money & personal)', icon: 'people-outline', editors: ['admin', 'supervisor'], placeholder: 'e.g. Pratima' },
   insecticide: { title: 'Insecticides', icon: 'bug-outline', editors: ['admin', 'supervisor'], placeholder: 'e.g. Imidacloprid, Chlorpyrifos' },
   workType: { title: 'Labour work types', icon: 'hammer-outline', editors: ['admin', 'supervisor'], placeholder: 'e.g. Weeding, Sowing, Picking, Spraying' },
   child: { title: 'Children', icon: 'happy-outline', editors: ['admin', 'supervisor'], placeholder: "Child's name" },
+  shareHolder: { title: 'Share account holders', icon: 'person-circle-outline', editors: ['admin', 'supervisor'], placeholder: 'e.g. Shankar Kokare (Zerodha)' },
   fundType: { title: 'Received fund types', icon: 'wallet-outline', editors: ['admin', 'supervisor'], placeholder: 'e.g. Rent, Interest, Gift' },
   expenseItem: { title: 'Expense items', icon: 'pricetag-outline', editors: ['admin', 'supervisor'], placeholder: 'e.g. Groceries, Diesel, Electricity bill', byCategory: true },
 };

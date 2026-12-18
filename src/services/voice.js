@@ -57,21 +57,35 @@ export const stopSpeaking = () => Speech.stop();
 
 // ---------- listening ----------
 // The VoiceAssistant component forwards recognition events here (useSpeechRecognitionEvent).
-let pending = null;
+// Each listening window has its own session; events that arrive before this session's own
+// "start" (e.g. the "aborted"/"end" of the previous one) are ignored, so it never stops by itself.
+let active = null;
+let sessionNo = 0;
+
 export const recognitionEvents = {
+  start() {
+    if (active) active.started = true;
+  },
   result(e) {
-    if (!pending) return;
-    const alts = (e.results || []).map((r) => r.transcript).filter(Boolean);
-    if (alts.length) pending.alts = alts;
-    if (e.isFinal) pending.finish();
+    if (!active || !active.started) return;
+    const alts = (e.results || []).map((r) => r.transcript).filter((t) => t && t.trim());
+    if (alts.length) active.alts = alts;
+    if (e.isFinal && active.alts.length) active.finish();
   },
   error(e) {
-    if (!pending) return;
-    if (e && e.error === 'not-allowed') pending.denied = true;
-    pending.finish();
+    if (!active) return;
+    if (e && e.error === 'not-allowed') {
+      active.denied = true;
+      return active.finish();
+    }
+    // "no-speech" / "nomatch" (or left over from the previous session): "end" always follows,
+    // and that decides whether to listen again
   },
   end() {
-    if (pending) pending.finish();
+    if (!active || !active.started) return;
+    active.started = false;
+    if (active.alts.length) return active.finish();
+    active.restart();
   },
 };
 
@@ -84,43 +98,75 @@ export async function micPermission() {
   }
 }
 
-// One answer: { alts: [transcripts…], denied }
-export function listenOnce(lang, timeoutMs = 9000) {
-  stopListening();
+const startRecognizer = (lang) =>
+  ExpoSpeechRecognitionModule.start({ lang: lang === 'mr' ? 'mr-IN' : 'en-IN', interimResults: true, continuous: false, maxAlternatives: 3 });
+
+// Listens for up to windowMs (10 s). Resolves { alts: [transcripts…], denied }; alts is empty when nobody spoke.
+export function listenOnce(lang, windowMs = 10000) {
+  if (active) active.finish();
+  const id = ++sessionNo;
   return new Promise((resolve) => {
-    const p = { alts: [], denied: false };
-    let t = null;
-    p.finish = () => {
-      if (pending !== p) return;
-      pending = null;
-      clearTimeout(t);
-      resolve({ alts: p.alts, denied: p.denied });
-    };
-    pending = p;
-    t = setTimeout(() => {
+    const deadline = Date.now() + windowMs;
+    const s = { id, alts: [], denied: false, started: false, timers: [] };
+    s.finish = () => {
+      if (active !== s) return;
+      active = null;
+      s.timers.forEach(clearTimeout);
       try {
-        ExpoSpeechRecognitionModule.stop();
+        ExpoSpeechRecognitionModule.abort();
       } catch (e) {
-        // ignore
+        // already stopped
       }
-      setTimeout(() => p.finish(), 1500);
-    }, timeoutMs);
+      resolve({ alts: s.alts, denied: s.denied });
+    };
+    // the recogniser gave up early (silence): start it again while time is left
+    s.restart = () => {
+      if (active !== s) return;
+      if (Date.now() > deadline - 1200) return s.finish();
+      s.timers.push(
+        setTimeout(() => {
+          if (active !== s) return;
+          try {
+            startRecognizer(lang);
+          } catch (e) {
+            s.finish();
+          }
+        }, 250)
+      );
+    };
+    active = s;
+    // end of the window: ask for a final result, then give up
+    s.timers.push(
+      setTimeout(() => {
+        if (active !== s) return;
+        try {
+          ExpoSpeechRecognitionModule.stop();
+        } catch (e) {
+          // ignore
+        }
+        s.timers.push(setTimeout(() => s.finish(), 1500));
+      }, windowMs)
+    );
     try {
-      ExpoSpeechRecognitionModule.start({ lang: lang === 'mr' ? 'mr-IN' : 'en-IN', interimResults: true, continuous: false, maxAlternatives: 3 });
+      startRecognizer(lang);
     } catch (e) {
-      p.finish();
+      s.finish();
     }
   });
 }
 
 export function stopListening() {
-  if (pending) pending.finish();
-  try {
-    ExpoSpeechRecognitionModule.abort();
-  } catch (e) {
-    // not listening
-  }
+  if (active) active.finish();
 }
+
+// ---------- first opening of the day (voice plays by itself; later openings ask first) ----------
+const dayKey = (uid) => `voiceDay_${uid}`;
+const todayStr = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+};
+export const isFirstOpenToday = async (uid) => (await AsyncStorage.getItem(dayKey(uid))) !== todayStr();
+export const markOpenedToday = (uid) => AsyncStorage.setItem(dayKey(uid), todayStr());
 
 // ---------- greeting + pending summary ----------
 export function greeting(lang, date = new Date()) {

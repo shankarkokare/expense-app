@@ -7,6 +7,7 @@ import { Screen, Grid, Stat, Title, Loader } from '../../components/ui';
 import ExpenseCard from '../../components/ExpenseCard';
 import { SpendReport } from '../../components/SpendCharts';
 import { colors } from '../../theme';
+import { goTo } from '../../navigation/navRef';
 import { money, spentAmount } from '../../utils/format';
 
 export default function AdminDashboard({ navigation }) {
@@ -55,7 +56,7 @@ export default function AdminDashboard({ navigation }) {
   return (
     <Screen>
       <Text style={{ fontSize: 15, color: colors.muted, marginBottom: 10 }}>Welcome, {profile.name}</Text>
-      <Grid items={stats} keyExtractor={(s) => s.label} renderItem={(s) => <Stat {...s} onPress={() => navigation.navigate(s.go)} />} />
+      <Grid items={stats} keyExtractor={(s) => s.label} renderItem={(s) => <Stat {...s} onPress={() => goTo(navigation, s.go)} />} />
 
       <SpendReport expenses={expenses} />
 

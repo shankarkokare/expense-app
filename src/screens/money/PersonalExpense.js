@@ -25,7 +25,7 @@ function Tile({ label, value, color, sub }) {
   );
 }
 
-// Personal expense: admin gives money to a person (admin's list) or an app user / supervisor.
+// Pocket money: admin gives money to a person (admin's list) or an app user / supervisor.
 // Users and supervisors see only the money given to them.
 export default function PersonalExpense({ profile }) {
   const isAdmin = profile.role === 'admin';
@@ -199,7 +199,7 @@ function AdminPersonal({ profile, entries }) {
             <PayButtons
               amount={Number(f.amount)}
               vendor={{ name: f.to.name, upiId: f.upiId.trim() }}
-              note={f.note || 'Personal expense'}
+              note={f.note || 'Pocket money'}
               refCode={'PE-' + Date.now().toString(36).toUpperCase()}
               profile={profile}
               onResult={(r) => save({ mode: r.mode, ref: r.ref })}
@@ -219,7 +219,7 @@ function AdminPersonal({ profile, entries }) {
 
       <Title>Payments ({list.length})</Title>
       {list.length === 0 ? (
-        <Empty icon="wallet-outline" text="No personal expenses yet." />
+        <Empty icon="wallet-outline" text="No pocket money given yet." />
       ) : (
         <Card style={{ paddingVertical: 4 }}>
           {list.map((e, i) => (

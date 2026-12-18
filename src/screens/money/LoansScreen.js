@@ -7,39 +7,21 @@ import { Screen, Grid, Card, Chips, Button, Title, Input, Empty, Loader, styles 
 import MoneyBook from './MoneyBook';
 import PersonalExpense from './PersonalExpense';
 import ReceivedFunds from './ReceivedFunds';
+import GoldBook from './GoldBook';
 import { BOOKS } from '../../utils/moneyBooks';
 import LoanCard from '../../components/LoanCard';
 import { colors, LOAN_COLORS } from '../../theme';
 import { money } from '../../utils/format';
 import { computeLoan } from '../../utils/loan';
 
-const TYPE_FILTERS = [
-  { key: 'all', label: 'All' },
-  { key: 'lent', label: 'Lent' },
-  { key: 'borrowed', label: 'Borrowed' },
-  { key: 'overdue', label: 'Overdue' },
-  { key: 'closed', label: 'Closed' },
-];
-
-function SummaryCard({ label, value, color, icon, sub }) {
-  return (
-    <Card style={{ borderLeftWidth: 4, borderLeftColor: color }}>
-      <View style={ui.row}>
-        <Ionicons name={icon} size={16} color={color} style={{ marginRight: 6 }} />
-        <Text style={{ color: colors.muted, fontWeight: '600', fontSize: 13 }}>{label}</Text>
-      </View>
-      <Text style={{ fontSize: 17, fontWeight: '700', color, marginTop: 4 }}>{money(value)}</Text>
-      {sub ? <Text style={{ color: colors.muted, fontSize: 12, marginTop: 2 }}>{sub}</Text> : null}
-    </Card>
-  );
-}
-
 const SECTIONS = [
-  { key: 'loans', label: 'Lend & Borrow', icon: 'swap-vertical-outline', color: LOAN_COLORS.lent, sub: 'Money lent or borrowed, EMIs' },
-  { key: 'share', label: BOOKS.share.title, icon: BOOKS.share.icon, color: BOOKS.share.color, sub: 'Money given to share market' },
-  { key: 'personal', label: 'Personal Expense', icon: 'wallet-outline', color: '#C2185B', sub: 'Money given to family & people', adminSub: 'Money given to you' },
-  { key: 'received', label: 'Received Funds', icon: 'arrow-down-circle-outline', color: '#00897B', sub: 'Money received, tallied with payments', adminOnly: true },
-  { key: 'bank', label: 'Bank SMS', icon: 'card-outline', color: '#00897B', sub: 'Bank debit messages → expenses' },
+  { key: 'lent', label: 'Money Lent', icon: 'arrow-up-circle', color: LOAN_COLORS.lent, sub: 'Money you gave, to be received back' },
+  { key: 'borrowed', label: 'Money Borrowed', icon: 'arrow-down-circle', color: LOAN_COLORS.borrowed, sub: 'Loans taken, EMIs, repayments' },
+  { key: 'share', label: BOOKS.share.title, icon: 'trending-up', color: BOOKS.share.color, sub: 'Investments by account holder' },
+  { key: 'gold', label: 'Gold', icon: 'diamond', color: '#C9A227', sub: 'Gold purchases: 24K / 22K, grams, ornaments' },
+  { key: 'personal', label: 'Pocket Money', icon: 'wallet', color: '#C2185B', sub: 'Money given to family & people', adminSub: 'Money given to you' },
+  { key: 'received', label: 'Received Funds', icon: 'cash', color: '#00897B', sub: 'Money received, tallied with payments', adminOnly: true },
+  { key: 'bank', label: 'Bank SMS', icon: 'card', color: '#2D6CDF', sub: 'Bank debit messages → expenses' },
 ];
 
 // "Money" tab: choose what to see; nothing is loaded until a section is picked
@@ -59,15 +41,16 @@ export default function LoansScreen({ navigation }) {
           items={sections}
           keyExtractor={(x) => x.key}
           renderItem={(x) => (
-            <Card onPress={() => pick(x.key)} style={{ flexDirection: 'row', alignItems: 'center', borderLeftWidth: 4, borderLeftColor: x.color }}>
-              <View style={{ width: 42, height: 42, borderRadius: 21, backgroundColor: x.color + '1A', alignItems: 'center', justifyContent: 'center', marginRight: 12 }}>
-                <Ionicons name={x.icon} size={22} color={x.color} />
+            <Card onPress={() => pick(x.key)} style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: x.color + '0D', borderColor: x.color + '33', overflow: 'hidden' }}>
+              <View style={{ position: 'absolute', right: -18, bottom: -26, width: 80, height: 80, borderRadius: 40, backgroundColor: x.color + '14' }} />
+              <View style={{ width: 48, height: 48, borderRadius: 16, backgroundColor: x.color, alignItems: 'center', justifyContent: 'center', marginRight: 14 }}>
+                <Ionicons name={x.icon} size={24} color="#fff" />
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={{ fontWeight: '700', fontSize: 16, color: colors.text }}>{x.label}</Text>
-                <Text style={{ color: colors.muted, fontSize: 13 }}>{x.sub}</Text>
+                <Text style={{ fontWeight: '800', fontSize: 16, color: colors.text }}>{x.label}</Text>
+                <Text style={{ color: colors.muted, fontSize: 13, marginTop: 2 }}>{x.sub}</Text>
               </View>
-              <Ionicons name="chevron-forward" size={20} color={colors.muted} />
+              <Ionicons name="chevron-forward" size={20} color={x.color} />
             </Card>
           )}
         />
@@ -86,8 +69,10 @@ export default function LoansScreen({ navigation }) {
         <Ionicons name="grid-outline" size={14} color={colors.primary} style={{ marginRight: 4 }} />
         <Text style={{ color: colors.primary, fontSize: 13 }}>All money sections</Text>
       </TouchableOpacity>
-      {section === 'loans' ? (
-        <LendBorrow navigation={navigation} profile={profile} />
+      {section === 'lent' || section === 'borrowed' ? (
+        <LendBorrow key={section} type={section} navigation={navigation} profile={profile} />
+      ) : section === 'gold' ? (
+        <GoldBook profile={profile} />
       ) : section === 'personal' ? (
         <PersonalExpense profile={profile} />
       ) : section === 'received' ? (
@@ -99,35 +84,66 @@ export default function LoansScreen({ navigation }) {
   );
 }
 
-function LendBorrow({ navigation, profile }) {
+const TYPE_FILTERS_ONE = [
+  { key: 'active', label: 'Active' },
+  { key: 'overdue', label: 'Overdue' },
+  { key: 'closed', label: 'Closed' },
+  { key: 'all', label: 'All' },
+];
+
+// Money lent OR money borrowed (each has its own section)
+function LendBorrow({ type, navigation, profile }) {
   const loans = useLoans(profile);
   const isAdmin = profile.role === 'admin';
-  const [filter, setFilter] = useState('all');
+  const [filter, setFilter] = useState('active');
   const [who, setWho] = useState('all');
   const [q, setQ] = useState('');
   if (!loans) return <Loader />;
 
-  const withCalc = loans.map((l) => ({ ...l, calc: computeLoan(l) }));
+  const lent = type === 'lent';
+  const color = LOAN_COLORS[type];
+  const mine = loans.filter((l) => l.type === type);
+  const withCalc = mine.map((l) => ({ ...l, calc: computeLoan(l) }));
   const scoped = withCalc.filter((l) => who === 'all' || l.createdBy === who);
   const active = scoped.filter((l) => l.status === 'active');
-  const receive = active.filter((l) => l.type === 'lent').reduce((s, l) => s + l.calc.outstanding, 0);
-  const owe = active.filter((l) => l.type === 'borrowed').reduce((s, l) => s + l.calc.outstanding, 0);
+  const outstanding = active.reduce((s, l) => s + l.calc.outstanding, 0);
+  const principalLeft = active.reduce((s, l) => s + l.calc.principalOutstanding, 0);
+  const interestDue = active.reduce((s, l) => s + (l.calc.interestOutstanding || 0), 0);
   const overdueCount = active.filter((l) => l.calc.overdue).length;
 
   const list = scoped
     .filter((l) => {
       if (filter === 'closed') return l.status === 'closed';
-      if (l.status === 'closed' && filter !== 'all') return false;
-      if (filter === 'overdue') return l.calc.overdue;
-      return filter === 'all' || l.type === filter;
+      if (filter === 'active') return l.status === 'active';
+      if (filter === 'overdue') return l.status === 'active' && l.calc.overdue;
+      return true;
     })
     .filter((l) => !q || (l.partyName + ' ' + (l.notes || '')).toLowerCase().includes(q.toLowerCase()));
 
-  const creators = [...new Map(loans.map((l) => [l.createdBy, l.createdByName])).entries()];
+  const creators = [...new Map(mine.map((l) => [l.createdBy, l.createdByName])).entries()];
 
   return (
     <View>
-      <Button title="New Lend / Borrow Entry" icon="add" onPress={() => navigation.navigate('LoanForm')} style={{ marginBottom: 14 }} />
+      <View style={{ backgroundColor: color, borderRadius: 22, padding: 18, marginBottom: 14, overflow: 'hidden' }}>
+        <View style={{ position: 'absolute', right: -30, top: -30, width: 140, height: 140, borderRadius: 70, backgroundColor: 'rgba(255,255,255,0.10)' }} />
+        <View style={{ position: 'absolute', right: 40, bottom: -50, width: 100, height: 100, borderRadius: 50, backgroundColor: 'rgba(255,255,255,0.07)' }} />
+        <Text style={{ color: 'rgba(255,255,255,0.85)', fontWeight: '600' }}>{lent ? 'To receive back' : 'To pay back'}</Text>
+        <Text style={{ color: '#fff', fontSize: 30, fontWeight: '800', marginTop: 2 }}>{money(outstanding)}</Text>
+        <View style={[ui.row, { marginTop: 12 }]}>
+          {[
+            ['Principal', money(principalLeft)],
+            ['Interest due', money(interestDue)],
+            ['Active', `${active.length}${overdueCount ? ` · ${overdueCount} overdue` : ''}`],
+          ].map(([k, v]) => (
+            <View key={k} style={{ flex: 1 }}>
+              <Text style={{ color: 'rgba(255,255,255,0.75)', fontSize: 12 }}>{k}</Text>
+              <Text style={{ color: '#fff', fontWeight: '700' }}>{v}</Text>
+            </View>
+          ))}
+        </View>
+      </View>
+
+      <Button title={lent ? 'Record Money Lent' : 'Record Money Borrowed'} icon="add" onPress={() => navigation.navigate('LoanForm', { type })} style={{ marginBottom: 14 }} />
 
       {isAdmin && creators.length > 1 ? (
         <Chips
@@ -137,21 +153,11 @@ function LendBorrow({ navigation, profile }) {
         />
       ) : null}
 
-      <Grid
-        items={[
-          { label: 'To receive (lent)', value: receive, color: LOAN_COLORS.lent, icon: 'arrow-up-circle-outline', sub: `${active.filter((l) => l.type === 'lent').length} active` },
-          { label: 'To pay (borrowed)', value: owe, color: LOAN_COLORS.borrowed, icon: 'arrow-down-circle-outline', sub: `${active.filter((l) => l.type === 'borrowed').length} active${overdueCount ? ` · ${overdueCount} overdue` : ''}` },
-        ]}
-        keyExtractor={(s) => s.label}
-        renderItem={(s) => <SummaryCard {...s} />}
-      />
-
-
-      <Title>Lend & borrow records</Title>
-      <Chips options={TYPE_FILTERS} value={filter} onChange={setFilter} />
+      <Title>{lent ? 'Money lent' : 'Money borrowed'}</Title>
+      <Chips options={TYPE_FILTERS_ONE} value={filter} onChange={setFilter} />
       <Input placeholder="Search by name or note" value={q} onChangeText={setQ} />
       {list.length === 0 ? (
-        <Empty icon="swap-vertical-outline" text={loans.length ? 'No records match.' : 'No entries yet. Record money you lent or borrowed.'} />
+        <Empty icon={lent ? 'arrow-up-circle-outline' : 'arrow-down-circle-outline'} text={mine.length ? 'No records match.' : lent ? 'No money lent yet.' : 'No money borrowed yet.'} />
       ) : (
         <Grid items={list} keyExtractor={(l) => l.id} renderItem={(l) => <LoanCard loan={l} showBy={isAdmin || l.createdBy !== profile.id} onPress={() => navigation.navigate('LoanDetail', { id: l.id })} />} />
       )}

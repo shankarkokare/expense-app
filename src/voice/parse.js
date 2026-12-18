@@ -25,6 +25,7 @@ export const WORDS = {
   other: ['something else', 'other', 'else', 'different', 'दुसरे', 'दुसरं', 'इतर', 'वेगळे'],
   approve: ['approve', 'approved', 'accept', 'mark approved', 'manjur', 'मंजूर', 'मान्य', 'अप्रूव', 'अप्रुव'],
   reject: ['reject', 'rejected', 'decline', 'deny', 'namanjur', 'नामंजूर', 'नाकार', 'रिजेक्ट', 'अमान्य'],
+  open: ['open', 'show', 'details', 'see', 'उघडा', 'उघड', 'दाखवा', 'दाखव', 'बघू', 'पहा'],
   selfPay: ['i will pay', "i'll pay", 'i paid', 'myself', 'me', 'self', 'मी भरतो', 'मी भरते', 'मी भरले', 'स्वतः', 'मी'],
 };
 
