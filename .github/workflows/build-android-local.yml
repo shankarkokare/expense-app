@@ -1,0 +1,62 @@
+# Builds the APK on GitHub's machine (does not use Expo's monthly cloud builds),
+# signed with the same key stored on Expo, then publishes it as a GitHub Release:
+# github.com/shankarkokare/expense-app/releases → latest → expense-manager.apk
+name: Build Android APK on GitHub
+
+on:
+  workflow_dispatch:
+  # Claude starts a build by pushing to the 'build-local' branch
+  push:
+    branches: [build-local]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      GRADLE_OPTS: -Dorg.gradle.jvmargs=-Xmx4g -Dorg.gradle.daemon=false
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v5
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+
+      - name: Set up Expo (EAS)
+        uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - name: Install packages
+        run: npm install --no-audit --no-fund
+
+      - name: Build the APK here (local EAS build)
+        run: eas build --platform android --profile preview --local --non-interactive --output ./expense-manager.apk
+
+      - name: Keep the APK with this run
+        uses: actions/upload-artifact@v4
+        with:
+          name: expense-manager-apk
+          path: expense-manager.apk
+
+      - name: Publish it as a release (easy phone download)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          BUILD=$(grep -o "APP_BUILD = '[^']*'" src/version.js | cut -d"'" -f2)
+          gh release create "apk-${{ github.run_number }}" ./expense-manager.apk \
+            --title "Expense Manager ${BUILD}" \
+            --notes "Android APK, build ${BUILD}. On your phone: tap expense-manager.apk below to download, then open it to install." \
+            --target "${{ github.sha }}" --latest

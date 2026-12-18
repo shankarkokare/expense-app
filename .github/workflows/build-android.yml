@@ -1,13 +1,10 @@
 # Start it from github.com: Actions → Build Android APK → Run workflow, or by pushing to the 'build' branch.
 # Needs the repository secret EXPO_TOKEN (expo.dev → Account settings → Access tokens).
 # The build itself runs on Expo (EAS); download the APK from expo.dev or the Expo Services app.
-name: Build Android APK
+name: Build Android APK on Expo (cloud, monthly limit)
 
 on:
   workflow_dispatch:
-  # Claude starts a build by pushing to the 'build' branch
-  push:
-    branches: [build]
 
 jobs:
   build:
