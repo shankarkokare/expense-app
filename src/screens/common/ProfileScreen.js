@@ -6,6 +6,7 @@ import { APP_BUILD, APP_BUILD_NOTE } from '../../version';
 import { useAuth } from '../../context/AuthContext';
 import { updateMyProfile } from '../../services/db';
 import { Screen, Card, Input, Button, Field } from '../../components/ui';
+import VoiceSettings from '../../components/VoiceSettings';
 
 const ROLE_LABEL = { admin: 'Admin', supervisor: 'Supervisor', user: 'User' };
 
@@ -69,6 +70,7 @@ export default function ProfileScreen() {
         <Input label="UPI ID (to receive money)" value={upiId} onChangeText={setUpiId} autoCapitalize="none" placeholder="e.g. 9876543210@ybl" />
         <Button title="Save" onPress={save} loading={busy} />
       </Card>
+      <VoiceSettings profile={profile} />
       <Card style={{ padding: 18 }}>
         <Text style={{ fontWeight: '700', color: '#1A1F1C', marginBottom: 10 }}>Change password</Text>
         <Input label="Current password" value={cur} onChangeText={setCur} secureTextEntry />

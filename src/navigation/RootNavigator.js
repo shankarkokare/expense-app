@@ -52,6 +52,7 @@ import EditExpense from '../screens/common/EditExpense';
 import BankTxnReview from '../screens/bank/BankTxnReview';
 import { useAutoSmsSync } from '../services/sms';
 import EmiReminder from '../components/EmiReminder';
+import VoiceGreeting from '../components/VoiceGreeting';
 import { useExpenses, useUsers, useBankTxns, useInbox } from '../hooks';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { backfillExpenseKeys } from '../services/db';
@@ -202,6 +203,7 @@ export default function RootNavigator() {
     <>
       <SmsAutoSync profile={profile} />
       <EmiReminder profile={profile} />
+      <VoiceGreeting profile={profile} />
       {profile.role === 'admin' ? <ExpenseKeyBackfill profile={profile} /> : null}
       <Stack.Navigator screenOptions={stackOpts}>
       <Stack.Screen name="Home" component={Home} options={{ headerShown: false }} />
