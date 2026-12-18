@@ -1,0 +1,13 @@
+/node_modules/
+functions/node_modules/
+.expo/
+dist/
+web-build/
+# only the top-level native folders (NOT modules/sms-reader/android)
+/android
+/ios
+*.apk
+*.aab
+.DS_Store
+npm-debug.*
+functions/.env

@@ -1,0 +1,38 @@
+rules_version = '2';
+
+// Firebase Storage rules for bill uploads.
+// A bill can be read/uploaded only by the admin, the requester, or the assigned supervisor of that expense.
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /bills/{expenseId}/{fileName} {
+      function me() {
+        return firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data;
+      }
+      function exp() {
+        return firestore.get(/databases/(default)/documents/expenses/$(expenseId)).data;
+      }
+      function approved() { return request.auth != null && me().status == 'approved'; }
+      function isAdmin() { return approved() && me().role == 'admin'; }
+      function canAccess() {
+        return isAdmin()
+          || (approved() && (exp().requestedBy == request.auth.uid || exp().supervisorId == request.auth.uid
+              || exp().get('raisedBy', '') == request.auth.uid));
+      }
+
+      allow read: if canAccess();
+      allow create: if canAccess()
+        && request.resource.size < 10 * 1024 * 1024
+        && (request.resource.contentType.matches('image/.*') || request.resource.contentType == 'application/pdf');
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+
+    // Unmatched bills received on WhatsApp (written by Cloud Functions, viewed by admin)
+    match /whatsapp-inbox/{fileName} {
+      allow read: if request.auth != null
+        && firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role == 'admin'
+        && firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.status == 'approved';
+      allow write: if false;
+    }
+  }
+}

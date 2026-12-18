@@ -1,0 +1,513 @@
+rules_version = '2';
+
+// Security rules for Expense Manager.
+// Enforces: single admin, admin approval before access, and the request workflow
+//   pending → approved/rejected (admin) → processing → processed (assigned supervisor) → settled (admin)
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function userPath(uid) { return /databases/$(database)/documents/users/$(uid); }
+    function me() { return get(userPath(request.auth.uid)).data; }
+    function emailVerified() { return request.auth.token.email_verified == true; }
+    function approved() { return signedIn() && emailVerified() && exists(userPath(request.auth.uid)) && me().status == 'approved'; }
+    function isAdmin() { return approved() && me().role == 'admin'; }
+    function isSupervisor() { return approved() && me().role == 'supervisor'; }
+    function isUser() { return approved() && me().role == 'user'; }
+
+    // ---- single admin marker ----
+    match /meta/admin {
+      allow get: if true;                    // login screen checks if setup is needed
+      allow create: if signedIn() && request.resource.data.uid == request.auth.uid;
+      allow update, delete: if false;        // can never be replaced → only one admin
+    }
+
+    // ---- users ----
+    match /users/{uid} {
+      allow get: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if signedIn() && request.auth.uid == uid && (
+        // supervisors & users always start as pending
+        (request.resource.data.role in ['supervisor', 'user'] && request.resource.data.status == 'pending')
+        // admin only in the same transaction that claims /meta/admin
+        || (request.resource.data.role == 'admin' && request.resource.data.status == 'approved'
+            && getAfter(/databases/$(database)/documents/meta/admin).data.uid == request.auth.uid)
+      );
+
+      allow update: if
+        // admin approves / rejects / disables others, cannot change roles
+        (isAdmin() && uid != request.auth.uid
+          && request.resource.data.role == resource.data.role
+          && request.resource.data.status in ['pending', 'approved', 'rejected', 'disabled'])
+        // anyone can edit their own name/phone, and mark their email verified once Firebase confirms it
+        || (signedIn() && request.auth.uid == uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'phone', 'upiId', 'emailVerified'])
+          && (request.resource.data.get('emailVerified', false) != true || emailVerified()));
+
+      allow delete: if false;
+    }
+
+    // ---- vendors (admin onboards, everyone approved can view) ----
+    match /vendors/{id} {
+      allow read: if approved();
+      allow write: if isAdmin();
+    }
+
+    // ---- expense requests ----
+    match /expenses/{id} {
+      function coreUnchanged() {
+        return request.resource.data.amount == resource.data.amount
+          && request.resource.data.requestedBy == resource.data.requestedBy
+          && request.resource.data.vendorId == resource.data.vendorId
+          && request.resource.data.category == resource.data.category
+          && request.resource.data.get('eventId', null) == resource.data.get('eventId', null)
+          && request.resource.data.get('cropId', null) == resource.data.get('cropId', null);
+      }
+      function move(from, to) {
+        return resource.data.status == from && request.resource.data.status == to;
+      }
+      function evPath(eid) { return /databases/$(database)/documents/events/$(eid); }
+      function hasEvent(d) { return d.get('eventId', null) != null; }
+      function hasCrop(d) { return d.get('cropId', null) != null; }
+      // Crop expenses must be Farm expenses for an existing crop
+      function cropOk(d) {
+        return !hasCrop(d)
+          || (d.category == 'farm' && exists(/databases/$(database)/documents/crops/$(d.cropId)));
+      }
+      // The event must exist, be active, and the caller must be admin or a granted member
+      function eventAllowed(d) {
+        return exists(evPath(d.eventId))
+          && get(evPath(d.eventId)).data.status == 'active'
+          && (isAdmin() || request.auth.uid in get(evPath(d.eventId)).data.members);
+      }
+      function validCategory(d) {
+        return d.category in ['home', 'farm', 'child', 'personal', 'other', 'vehicle', 'event', 'gift']
+          // Event expenses must name the event
+          && (d.category != 'event' || d.get('eventId', null) != null);
+      }
+      // Amount may be left for the bill (0) when marked pending: insecticide, stationery…
+      function amountOk(d) {
+        return d.amount is number
+          && (d.amount > 0 || (d.amount == 0 && d.get('amountPending', false) == true));
+      }
+      // Vendor is optional; if given it must exist
+      function vendorOk(d) {
+        return d.get('vendorId', null) == null || exists(/databases/$(database)/documents/vendors/$(d.vendorId));
+      }
+      function validNew(d) {
+        return amountOk(d)
+          && validCategory(d)
+          && d.bills.size() == 0
+          && d.get('items', []).size() <= 100
+          && vendorOk(d);
+      }
+
+      // the requester, or the supervisor who raised it on their behalf
+      function isOwner() {
+        return approved() && (resource.data.requestedBy == request.auth.uid || resource.data.get('raisedBy', null) == request.auth.uid);
+      }
+      function isActiveUser(uid) {
+        return exists(userPath(uid)) && get(userPath(uid)).data.role == 'user' && get(userPath(uid)).data.status == 'approved';
+      }
+
+      allow read: if isAdmin()
+        || isOwner()
+        || (isSupervisor() && resource.data.supervisorId == request.auth.uid)
+        // event members the admin allowed to see all expenses of that event
+        || (approved() && request.auth.uid in resource.data.get('eventViewers', []));
+
+      allow create: if
+        // request by a user or supervisor for themselves, or by a supervisor on behalf of a user
+        ((isUser() || isSupervisor())
+          && ((request.resource.data.requestedBy == request.auth.uid && request.resource.data.get('raisedBy', null) == null)
+              || (isSupervisor() && request.resource.data.get('raisedBy', null) == request.auth.uid
+                  && request.resource.data.requestedBy != request.auth.uid
+                  && isActiveUser(request.resource.data.requestedBy)
+                  // only users the admin granted to this supervisor
+                  && request.resource.data.requestedBy in me().get('managedUsers', [])))
+          && request.resource.data.status == 'pending'
+          && request.resource.data.supervisorId == null
+          && validNew(request.resource.data)
+          && (!hasEvent(request.resource.data) || eventAllowed(request.resource.data))
+          && cropOk(request.resource.data))
+        // admin adds an expense directly (event / crop optional): already paid, or assigned to a supervisor
+        || (isAdmin()
+          && request.resource.data.source in ['admin', 'event']
+          && (!hasEvent(request.resource.data) || eventAllowed(request.resource.data))
+          && cropOk(request.resource.data)
+          && request.resource.data.requestedBy == request.auth.uid
+          && validNew(request.resource.data)
+          && ((request.resource.data.status == 'paid' && request.resource.data.supervisorId == null)
+              || (request.resource.data.status == 'approved' && request.resource.data.supervisorId is string)))
+        // admin approving a bank SMS transaction (same batch marks the bank txn approved)
+        || (isAdmin()
+          && request.resource.data.source == 'bank'
+          && request.resource.data.status == 'paid'
+          && request.resource.data.amount is number && request.resource.data.amount > 0
+          && validCategory(request.resource.data)
+          && getAfter(/databases/$(database)/documents/bankTxns/$(request.resource.data.bankTxnId)).data.expenseId == id);
+
+      // Attaching bills: only the 'bills' list changes. Admin may add or remove;
+      // the requester and assigned supervisor may only add.
+      function billsOnly() {
+        return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['bills', 'updatedAt'])
+          && request.resource.data.bills is list
+          && (isAdmin()
+            || ((isOwner()
+                 || (isSupervisor() && resource.data.supervisorId == request.auth.uid))
+                && request.resource.data.bills.size() > resource.data.get('bills', []).size()));
+      }
+
+      // Admin links / unlinks an expense to an event
+      function eventLinkOnly() {
+        return isAdmin()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['eventId', 'eventName', 'eventViewers', 'updatedAt', 'history'])
+          && (request.resource.data.eventId == null || exists(evPath(request.resource.data.eventId)));
+      }
+
+      // Admin, or the supervisor assigned to / who raised it, corrects details, vendor, items and amount
+      function editOnly() {
+        return resource.data.status in ['pending', 'info_requested', 'approved', 'processing']
+          && (isAdmin()
+              || (isSupervisor() && (resource.data.get('supervisorId', null) == request.auth.uid || isOwner())))
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+               'title', 'description', 'expenseDate', 'vendorId', 'vendorName', 'amount', 'amountPending', 'items', 'fertilizerName',
+               'cropIds', 'cropId', 'cropName', 'farmIds', 'farmId', 'farmName', 'editedBy', 'editedAt', 'updatedAt', 'history'])
+          && amountOk(request.resource.data)
+          && request.resource.data.get('items', []).size() <= 100
+          && vendorOk(request.resource.data);
+      }
+
+      // Admin changes the expense type (and its expense-for / child / person; event; crop link removed when leaving Farm)
+      function categoryOnly() {
+        return isAdmin()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+               'category', 'subType', 'subTypeLabel', 'childId', 'childName', 'personId', 'personName', 'fertilizerId', 'fertilizerName',
+               'eventId', 'eventName', 'eventViewers', 'cropIds', 'cropId', 'cropName', 'farmIds', 'farmId', 'farmName', 'updatedAt', 'history'])
+          && validCategory(request.resource.data)
+          && (request.resource.data.get('eventId', null) == null || exists(evPath(request.resource.data.eventId)))
+          && cropOk(request.resource.data);
+      }
+
+      // Admin updates who can see an event's expenses
+      function viewersOnly() {
+        return isAdmin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['eventViewers']);
+      }
+
+      allow update: if billsOnly() || eventLinkOnly() || viewersOnly() || editOnly() || categoryOnly() || (coreUnchanged() && (
+        (isAdmin() && (
+            // approve & assign: settlement must be pre-fund or post-fund
+            ((move('pending', 'approved') || move('info_requested', 'approved'))
+              && request.resource.data.get('fundingMode', 'postfund') in ['prefund', 'postfund'])
+            // admin processes it personally and marks it paid
+            || ((move('pending', 'paid') || move('info_requested', 'paid'))
+              && request.resource.data.paidAmount is number && request.resource.data.paidAmount > 0)
+            // admin pays in parts: pending → partial → … → paid
+            || ((move('pending', 'partial') || move('info_requested', 'partial') || move('partial', 'partial') || move('partial', 'paid'))
+              && resource.data.get('supervisorId', null) == null
+              && request.resource.data.paidAmount is number && request.resource.data.paidAmount > 0)
+            || move('pending', 'rejected') || move('pending', 'info_requested') || move('info_requested', 'rejected')
+            || move('processed', 'settled')
+            // settlement deleted → back to processed
+            || (move('settled', 'processed') && request.resource.data.get('settlementId', null) == null)))
+        || (isSupervisor() && resource.data.supervisorId == request.auth.uid
+            && request.resource.data.supervisorId == resource.data.supervisorId
+            && request.resource.data.get('fundingMode', null) == resource.data.get('fundingMode', null)
+            && (move('approved', 'processing')
+              // post-fund: paid from own money → admin settles later
+              || (move('processing', 'processed') && resource.data.get('fundingMode', 'postfund') != 'prefund')
+              // pre-fund: paid from advance → settled now, with the matching deduction written in the same batch
+              || (move('processing', 'settled') && resource.data.get('fundingMode', '') == 'prefund'
+                  && getAfter(/databases/$(database)/documents/fundTxns/$('exp_' + id)).data.amount == request.resource.data.paidAmount)
+              // part payments (post-fund): processing → partial → … → processed
+              || ((move('processing', 'partial') || move('partial', 'partial') || move('partial', 'processed'))
+                  && resource.data.get('fundingMode', 'postfund') != 'prefund'
+                  && request.resource.data.paidAmount is number && request.resource.data.paidAmount > 0)
+              // payments from the advance (pre-fund), full or in parts: each one writes its own deduction
+              || ((move('processing', 'partial') || move('partial', 'partial') || move('processing', 'settled') || move('partial', 'settled'))
+                  && resource.data.get('fundingMode', '') == 'prefund'
+                  && getAfter(/databases/$(database)/documents/fundTxns/$('exp_' + id + '_' + request.resource.data.lastPayId)).data.amount == request.resource.data.lastPayAmount)))
+        || (isOwner() && (move('pending', 'cancelled') || move('info_requested', 'cancelled')))
+      ))
+      // requester answers "need more info": may fix title / amount / details, then it goes back to pending
+      || (isOwner()
+          && move('info_requested', 'pending')
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'title', 'description', 'amount', 'amountPending', 'infoReply', 'updatedAt', 'history'])
+          && amountOk(request.resource.data));
+
+      allow delete: if isAdmin();
+    }
+
+    // ---- farms: admin registers; everyone approved can view ----
+    // Document ID = Farm ID, so IDs are unique. ID can't change.
+    match /farms/{farmId} {
+      allow read: if approved();
+      allow create: if isAdmin()
+        && request.resource.data.farmCode == farmId
+        && request.resource.data.name is string && request.resource.data.name.size() > 0
+        && request.resource.data.size is number && request.resource.data.size > 0;
+      allow update: if isAdmin()
+        && request.resource.data.farmCode == resource.data.farmCode
+        && request.resource.data.size is number && request.resource.data.size > 0;
+      allow delete: if isAdmin();
+    }
+
+    // ---- crops: user / supervisor / admin register on an active farm ----
+    match /crops/{cropId} {
+      function validCrop(d) {
+        return d.cropName is string && d.cropName.size() > 0
+          && d.startDate is string && d.expectedEndDate is string
+          && d.expectedEndDate > d.startDate
+          && d.durationDays is number && d.durationDays > 0;
+      }
+      allow read: if approved();
+      allow create: if approved()
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.status == 'active'
+        && exists(/databases/$(database)/documents/farms/$(request.resource.data.farmId))
+        && get(/databases/$(database)/documents/farms/$(request.resource.data.farmId)).data.active == true
+        && validCrop(request.resource.data);
+      // admin, any supervisor, or the person who registered it can edit / harvest / cancel
+      allow update: if ((isAdmin() || isSupervisor() || (approved() && resource.data.createdBy == request.auth.uid))
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.farmId == resource.data.farmId
+          && request.resource.data.status in ['active', 'harvested', 'sell_awaiting', 'sold', 'cancelled']
+          && validCrop(request.resource.data))
+        // anyone approved can sell a harvested crop that is waiting to be sold
+        || (approved()
+          && resource.data.status in ['harvested', 'sell_awaiting']
+          && request.resource.data.status in ['sell_awaiting', 'sold']
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['sales', 'status', 'soldOn', 'updatedBy', 'updatedByName', 'updatedAt'])
+          && request.resource.data.sales is list
+          && request.resource.data.sales.size() > resource.data.get('sales', []).size());
+      allow delete: if isAdmin();
+    }
+
+    // ---- bank transactions read from bank SMS (pending admin review) ----
+    match /bankTxns/{txnId} {
+      // resource == null lets a phone check whether an SMS was already imported
+      allow get: if isAdmin() || (approved() && (resource == null || resource.data.createdBy == request.auth.uid));
+      allow list: if isAdmin() || (approved() && resource.data.createdBy == request.auth.uid);
+      allow create: if approved()
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.status == 'pending'
+        && request.resource.data.amount is number && request.resource.data.amount > 0;
+      allow update: if (isAdmin()
+          && resource.data.status == 'pending'
+          && request.resource.data.status in ['approved', 'rejected', 'linked']
+          && request.resource.data.amount == resource.data.amount
+          && request.resource.data.createdBy == resource.data.createdBy)
+        // the person who imported it marks it as the payment of an expense (so it isn't added twice)
+        || (approved() && resource.data.createdBy == request.auth.uid
+          && resource.data.status == 'pending' && request.resource.data.status == 'linked'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'expenseId', 'linkedBy', 'linkedByName', 'linkedAt'])
+          && exists(/databases/$(database)/documents/expenses/$(request.resource.data.expenseId)))
+        // admin corrects a transaction at any time; a rejected / linked one may be sent back for review
+        || (isAdmin()
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.amount is number && request.resource.data.amount > 0
+          && (request.resource.data.status == resource.data.status
+              || (resource.data.status in ['rejected', 'linked'] && request.resource.data.status == 'pending')));
+      allow delete: if isAdmin();
+    }
+
+    // ---- dropdown lists: admin and supervisors add, change and delete every list ----
+    match /masterItems/{itemId} {
+      function canEditList(list) { return isAdmin() || isSupervisor(); }
+      allow read: if approved();
+      allow create: if approved()
+        && request.resource.data.list in ['farmType', 'fertilizer', 'insecticide', 'workType', 'tillingType', 'unit', 'person', 'child', 'expenseItem', 'fundType']
+        && canEditList(request.resource.data.list)
+        && request.resource.data.name is string && request.resource.data.name.size() > 0
+        && request.resource.data.createdBy == request.auth.uid;
+      allow update: if canEditList(resource.data.list)
+        && request.resource.data.list == resource.data.list
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active', 'name', 'category', 'fields', 'defaultRate', 'unit', 'upiId', 'phone', 'eventTypes']);
+      allow delete: if isAdmin() || isSupervisor();
+    }
+
+    // ---- supervisor advance funds ----
+    // advance / return: written by admin. spend: written by the supervisor together with a pre-funded payment.
+    match /fundTxns/{txnId} {
+      allow read: if isAdmin() || (isSupervisor() && resource.data.supervisorId == request.auth.uid);
+      allow create: if (isAdmin()
+          && request.resource.data.type in ['advance', 'return']
+          && request.resource.data.amount is number && request.resource.data.amount > 0
+          && exists(/databases/$(database)/documents/users/$(request.resource.data.supervisorId)))
+        || (isSupervisor()
+          && request.resource.data.type == 'spend'
+          && request.resource.data.supervisorId == request.auth.uid
+          && (txnId == 'exp_' + request.resource.data.expenseId
+              || txnId == 'exp_' + request.resource.data.expenseId + '_' + request.resource.data.get('payId', ''))
+          && request.resource.data.amount is number && request.resource.data.amount > 0
+          && get(/databases/$(database)/documents/expenses/$(request.resource.data.expenseId)).data.supervisorId == request.auth.uid
+          && getAfter(/databases/$(database)/documents/expenses/$(request.resource.data.expenseId)).data.status in ['settled', 'partial']
+          && getAfter(/databases/$(database)/documents/expenses/$(request.resource.data.expenseId)).data.fundingMode == 'prefund');
+      allow update: if false;
+      // admin: fix wrong give/return entries; 'spend' entries go when their expense is deleted
+      allow delete: if isAdmin();
+    }
+
+    // ---- events: admin creates, edits & deletes any event; supervisors create events and edit their own ----
+    match /events/{eventId} {
+      function validEvent(d) {
+        return d.name is string && d.name.size() > 0
+          && d.type in ['marriage', 'function', 'trip', 'other']
+          && d.members is list
+          && d.status in ['active', 'completed'];
+      }
+      allow read: if isAdmin() || (approved() && request.auth.uid in resource.data.members);
+      allow create: if validEvent(request.resource.data)
+        && (isAdmin()
+          || (isSupervisor() && request.resource.data.createdBy == request.auth.uid
+              && request.auth.uid in request.resource.data.members));
+      allow update: if validEvent(request.resource.data)
+        && (isAdmin()
+          || (isSupervisor() && resource.data.get('createdBy', '') == request.auth.uid
+              && request.resource.data.createdBy == resource.data.createdBy
+              && request.auth.uid in request.resource.data.members));
+      allow delete: if isAdmin();
+    }
+
+    // ---- lend / borrow records ----
+    // Anyone approved can create. Admin sees & manages all; others only their own.
+    // Share market & Pratima money books: admin sees all, others their own
+    match /moneyEntries/{entryId} {
+      function validEntry(d) {
+        return d.book in ['share', 'pratima', 'personal', 'received']
+          && d.direction in ['out', 'in', 'value']
+          && d.amount is number && d.amount >= 0 && (d.direction == 'value' || d.amount > 0)
+          && d.date is string && d.date.size() == 10;
+      }
+      // Personal expense & received funds: admin only; a user can see money given to them
+      function adminBook(d) { return d.book in ['personal', 'received']; }
+      // received entries made automatically from a crop sale or a new loan (by whoever recorded it)
+      // received entries made automatically from a crop sale, a new loan, or money received back on a lent loan
+      function autoReceived(d) { return d.book == 'received' && d.get('source', '') in ['crop', 'loan', 'loanpay']; }
+      allow read: if isAdmin()
+        || (approved() && resource.data.createdBy == request.auth.uid)
+        || (approved() && resource.data.get('recipientUid', null) == request.auth.uid)
+        // supervisors pick the source of funds for an expense
+        || (isSupervisor() && resource.data.book == 'received');
+      allow create: if approved()
+        && request.resource.data.createdBy == request.auth.uid
+        && validEntry(request.resource.data)
+        && (!adminBook(request.resource.data) || isAdmin() || autoReceived(request.resource.data));
+      allow update: if (isAdmin() || (approved() && resource.data.createdBy == request.auth.uid && (!adminBook(resource.data) || autoReceived(resource.data))))
+        && request.resource.data.createdBy == resource.data.createdBy
+        && validEntry(request.resource.data);
+      allow delete: if isAdmin()
+        || (approved() && resource.data.createdBy == request.auth.uid && !adminBook(resource.data))
+        || ((isSupervisor() || (approved() && resource.data.createdBy == request.auth.uid)) && autoReceived(resource.data))
+        // the owner of a loan removes a repayment someone else recorded
+        || (approved() && resource.data.get('source', '') == 'loanpay'
+          && get(/databases/$(database)/documents/loans/$(resource.data.loanId)).data.createdBy == request.auth.uid);
+    }
+
+    match /loans/{loanId} {
+      function validLoan(d) {
+        return d.type in ['lent', 'borrowed']
+          && d.partyType in ['bank', 'friend', 'other']
+          && d.partyName is string && d.partyName.size() > 0
+          && d.principal is number && d.principal > 0
+          && d.interestType in ['none', 'simple', 'compound', 'emi']
+          && d.rate is number && d.rate >= 0
+          && d.ratePer in ['month', 'year']
+          && d.startDate is string
+          && d.status in ['active', 'closed']
+          && d.payments is list;
+      }
+      function mine() { return approved() && resource.data.createdBy == request.auth.uid; }
+      // supervisors / users the admin granted access to: see the loan and record its payments
+      function shared() { return approved() && request.auth.uid in resource.data.get('sharedWith', []); }
+      function accessUnchanged() {
+        return request.resource.data.get('sharedWith', []) == resource.data.get('sharedWith', [])
+          && request.resource.data.get('sharedNames', {}) == resource.data.get('sharedNames', {});
+      }
+
+      allow read: if isAdmin() || mine() || shared();
+      allow create: if approved()
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.status == 'active'
+        && request.resource.data.get('sharedWith', []).size() == 0
+        && validLoan(request.resource.data);
+      allow update: if request.resource.data.createdBy == resource.data.createdBy
+        && validLoan(request.resource.data)
+        && (isAdmin()
+          || (mine() && accessUnchanged())
+          || (shared() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['payments', 'emiState', 'status', 'closedOn', 'updatedAt'])));
+      allow delete: if isAdmin() || mine();
+    }
+
+    // ---- bill photos kept in Firestore when Storage isn't available ----
+    match /billImages/{id} {
+      allow read: if approved();
+      allow create: if approved()
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.data is string && request.resource.data.data.size() < 1000000;
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+
+    // ---- WhatsApp (written only by Cloud Functions) ----
+    match /whatsappInbox/{id} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+    match /loginOtps/{id} {
+      allow read, write: if false; // Cloud Functions only
+    }
+    match /passwordResetOtps/{id} {
+      allow read, write: if false; // Cloud Functions only
+    }
+    match /emailOtps/{id} {
+      allow read, write: if false; // Cloud Functions only
+    }
+        match /waMessages/{id} {
+      allow read, write: if false;
+    }
+
+    // ---- duplicate expense check: one key per live expense (type + date + amount + vendor) ----
+    // Anyone may look up a key (not list them). A key that already exists can't be written again,
+    // so a duplicate expense is refused even if two people save at the same moment.
+    match /expenseKeys/{keyId} {
+      function expPath(eid) { return /databases/$(database)/documents/expenses/$(eid); }
+      allow get: if approved();
+      allow list: if isAdmin();
+      allow create: if approved()
+        && request.resource.data.by == request.auth.uid
+        && request.resource.data.expenseId is string
+        && existsAfter(expPath(request.resource.data.expenseId));
+      allow update: if isAdmin();
+      allow delete: if isAdmin()
+        || (approved() && (resource.data.by == request.auth.uid
+            || !exists(expPath(resource.data.expenseId))
+            || get(expPath(resource.data.expenseId)).data.requestedBy == request.auth.uid
+            || get(expPath(resource.data.expenseId)).data.get('raisedBy', null) == request.auth.uid
+            || get(expPath(resource.data.expenseId)).data.get('supervisorId', null) == request.auth.uid));
+    }
+
+    // ---- source of funds: which received fund paid (part of) which expense ----
+    match /fundUses/{id} {
+      allow read: if isAdmin() || isSupervisor();
+      allow create: if (isAdmin() || isSupervisor())
+        && request.resource.data.by == request.auth.uid
+        && request.resource.data.amount is number && request.resource.data.amount > 0
+        && request.resource.data.receivedId is string
+        && existsAfter(/databases/$(database)/documents/expenses/$(request.resource.data.expenseId));
+      allow update: if false;
+      allow delete: if isAdmin() || (isSupervisor() && resource.data.by == request.auth.uid);
+    }
+
+    // ---- fund settlements between admin and supervisor ----
+    match /settlements/{id} {
+      allow read: if isAdmin() || (isSupervisor() && resource.data.supervisorId == request.auth.uid);
+      allow create: if isAdmin();
+      allow update: if isSupervisor() && resource.data.supervisorId == request.auth.uid
+        && resource.data.status == 'pending' && request.resource.data.status == 'confirmed'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'confirmedAt']);
+      allow delete: if isAdmin();
+    }
+  }
+}

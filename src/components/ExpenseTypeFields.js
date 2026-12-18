@@ -1,0 +1,169 @@
+import React from 'react';
+import { Text } from 'react-native';
+import { useMasterItems } from '../hooks';
+import { Chips, Label } from './ui';
+import Select from './Select';
+import { colors, SUBCATEGORIES, FARM_TYPES_DEFAULT, UNITS_DEFAULT, guessItemFields } from '../theme';
+
+// Lists for the dropdowns: built-in farm types + custom ones, fertilizers, children
+export function useTypeLists() {
+  const items = (useMasterItems() || []).filter((i) => i.active !== false);
+  const byName = (a, b) => a.name.localeCompare(b.name);
+  return {
+    farmTypes: [
+      ...FARM_TYPES_DEFAULT,
+      ...items.filter((i) => i.list === 'farmType').sort(byName).map((i) => ({ key: i.id, label: i.name, icon: 'pricetag-outline' })),
+    ],
+    fertilizers: items
+      .filter((i) => i.list === 'fertilizer')
+      .sort(byName)
+      .map((i) => ({ key: i.id, label: i.name, icon: 'flask-outline', defaultRate: i.defaultRate || null, unit: i.unit || '', sub: i.defaultRate ? `₹${i.defaultRate} / ${i.unit || 'unit'}` : undefined })),
+    tillingTypes: items.filter((i) => i.list === 'tillingType').sort(byName).map((i) => ({ key: i.id, label: i.name, icon: 'construct-outline' })),
+    units: [...UNITS_DEFAULT, ...items.filter((i) => i.list === 'unit' && !UNITS_DEFAULT.some((d) => d.key.toLowerCase() === i.name.toLowerCase())).sort(byName).map((i) => ({ key: i.name, label: i.name }))],
+    insecticides: items.filter((i) => i.list === 'insecticide').sort(byName).map((i) => ({ key: i.id, label: i.name, icon: 'bug-outline' })),
+    workTypes: items.filter((i) => i.list === 'workType').sort(byName).map((i) => ({ key: i.id, label: i.name, icon: 'hammer-outline' })),
+    children: items.filter((i) => i.list === 'child').sort(byName).map((i) => ({ key: i.id, label: i.name, icon: 'happy-outline' })),
+    persons: items.filter((i) => i.list === 'person').sort(byName).map((i) => ({ key: i.id, label: i.name, icon: 'person-outline' })),
+    // admin-managed expense items per category (for the item dropdown on each line)
+    expenseItems: ['home', 'farm', 'child', 'personal', 'other', 'vehicle', 'gift'].reduce((acc, cat) => {
+      acc[cat] = items
+        .filter((i) => i.list === 'expenseItem' && i.category === cat)
+        .sort(byName)
+        .map((i) => ({ key: i.id, label: i.name, icon: 'pricetag-outline', fields: i.fields || guessItemFields(i.name), eventTypes: i.eventTypes || [] }));
+      return acc;
+    }, {}),
+  };
+}
+
+// How the items are entered for this category / type:
+//  item     – choose an item + quantity, unit, rate (fertilizer: admin units + default rate)
+//  goods    – type items + quantity, rate optional (Groceries)
+//  goodsQty – type items + quantity, plus a total amount (Clothing)
+//  amount   – only an amount (Electricity bill, PMC tax, child education)
+//  pumps    – insecticide: pumps × ml per pump = total ml
+//  labour   – labourers: name, work done, charge/day × days
+// "Other" items for an event: items linked to this event type + items not linked to any event type
+export const eventItemsFor = (lists, eventType) =>
+  (lists.expenseItems.other || []).filter((i) => !(i.eventTypes || []).length || (eventType && i.eventTypes.includes(eventType)));
+
+export function itemConfig(category, subType, lists, { eventType } = {}) {
+  if (category === 'farm') {
+    if (subType === 'fertilizer') return { mode: 'item', options: lists.fertilizers, word: 'fertilizer', title: 'Fertilizers', units: lists.units, hidePrices: true };
+    if (subType === 'insecticide')
+      return { mode: 'pumps', options: lists.insecticides, word: 'insecticide', title: 'Insecticides', subtitle: 'Number of pumps × ml per pump = total ml needed.', hidePrices: true };
+    if (subType === 'labour')
+      return { mode: 'labour', options: lists.workTypes, word: 'labour', title: 'Labour', subtitle: 'Add each labourer: charge per day × days worked is calculated for you.' };
+    if (subType === 'tilling') return { mode: 'item', options: lists.tillingTypes, word: 'tilling work', title: 'Tilling' };
+    return { mode: 'item', options: lists.expenseItems.farm || [], word: 'item', title: 'Items' };
+  }
+  // event: item dropdown uses the admin's "Other" expense items (+ type a name)
+  if (category === 'event') return { mode: 'item', options: eventItemsFor(lists, eventType), word: 'item', title: 'Items', subtitle: 'What was bought or paid for. Quantity × rate, or just the amount.' };
+  // home / child / other: the chosen expense item decides the fields
+  const it = (lists.expenseItems[category] || []).find((x) => x.key === subType);
+  const fields = it ? it.fields : 'goods';
+  if (fields === 'text')
+    return { mode: 'text', title: it ? it.label : 'Details', subtitle: 'Write what is needed. Add the amount if you know it; otherwise it is filled in when paid.' };
+  if (fields === 'amount') return { mode: 'amount', title: it ? it.label : 'Amount', subtitle: 'Just enter the amount.' };
+  if (fields === 'goodsQty') return { mode: 'goodsQty', word: 'item', title: it ? it.label : 'Items', subtitle: 'Add each item and quantity, then the total amount.' };
+  return { mode: 'goods', word: 'item', title: it ? it.label : 'Items', subtitle: 'Item and quantity; rate is optional. Without rates, enter the total amount.' };
+}
+
+// Returns an error message if a required dropdown is missing, else null
+export function typeFieldsError(f, lists) {
+  if (f.category === 'child') {
+    if ((lists.expenseItems.child || []).length && !f.subType) return 'Choose what the child expense is for.';
+    if (lists.children.length && !f.childId) return 'Choose the child.';
+  }
+  if (f.category === 'farm') {
+    if (!f.subType) return 'Choose the farm expense type.';
+  }
+  if (['home', 'personal', 'other', 'vehicle', 'gift'].includes(f.category) && (lists.expenseItems[f.category] || []).length && !f.subType) return 'Choose what the expense is for.';
+  return null;
+}
+
+// Values reset when the category changes
+export const clearTypeFields = { subType: null, subTypeLabel: null, childId: null, childName: '', fertilizerId: null, fertilizerName: null, personId: null, personName: '' };
+
+export default function ExpenseTypeFields({ f, setF }) {
+  const lists = useTypeLists();
+  const patch = (p) => setF((s) => ({ ...s, ...p }));
+
+  if (f.category === 'child') {
+    return (
+      <>
+        <ExpenseForSelect f={f} patch={patch} opts={lists.expenseItems.child || []} placeholder="e.g. School fees, Stationery" />
+        {lists.children.length ? (
+          <Select
+            label="Child *"
+            value={f.childId}
+            options={lists.children}
+            onChange={(k) => patch({ childId: k, childName: lists.children.find((c) => c.key === k).label })}
+            placeholder="Select child"
+          />
+        ) : (
+          <Text style={{ color: colors.muted, fontSize: 13, marginBottom: 12 }}>No children added yet. The admin can add them in Dropdown Lists.</Text>
+        )}
+      </>
+    );
+  }
+
+  if (f.category === 'personal') {
+    return (
+      <>
+        <ExpenseForSelect f={f} patch={patch} opts={lists.expenseItems.personal || []} placeholder="e.g. Groceries, Electricity bill" />
+        {lists.persons.length ? (
+          <Select
+            label="Person (optional)"
+            value={f.personId || '__none'}
+            options={[{ key: '__none', label: 'Not for a particular person', icon: 'remove-circle-outline' }, ...lists.persons]}
+            onChange={(k) => patch(k === '__none' ? { personId: null, personName: '' } : { personId: k, personName: lists.persons.find((x) => x.key === k).label })}
+          />
+        ) : null}
+      </>
+    );
+  }
+
+  if (['home', 'other', 'vehicle', 'gift'].includes(f.category)) {
+    return (
+      <ExpenseForSelect
+        f={f}
+        patch={patch}
+        opts={lists.expenseItems[f.category] || []}
+        placeholder={f.category === 'vehicle' ? 'e.g. Petrol, Service, Insurance' : f.category === 'gift' ? 'e.g. Wedding gift, Birthday gift' : 'e.g. Groceries, Electricity bill'}
+      />
+    );
+  }
+
+  if (f.category === 'farm') {
+    return (
+      <>
+        <Label>Farm expense type *</Label>
+        <Chips
+          options={lists.farmTypes}
+          value={f.subType}
+          onChange={(k) =>
+            patch({ subType: k, subTypeLabel: lists.farmTypes.find((t) => t.key === k).label, ...(k !== 'fertilizer' ? { fertilizerId: null, fertilizerName: null } : {}) })
+          }
+          scroll={false}
+        />
+      </>
+    );
+  }
+  return null;
+}
+
+// "Expense for" dropdown from the admin's expense items (+ Something else)
+function ExpenseForSelect({ f, patch, opts, placeholder }) {
+  if (!opts.length)
+    return <Text style={{ color: colors.muted, fontSize: 13, marginBottom: 12 }}>No expense items for this type yet. The admin can add them in Dropdown Lists → Expense items.</Text>;
+  return (
+    <Select
+      label="Expense for *"
+      value={f.subType}
+      options={[...opts, { key: '__other', label: 'Something else', icon: 'create-outline' }]}
+      onChange={(k) => patch({ subType: k, subTypeLabel: k === '__other' ? null : opts.find((o) => o.key === k).label })}
+      placeholder={placeholder}
+      searchable={opts.length > 8}
+    />
+  );
+}

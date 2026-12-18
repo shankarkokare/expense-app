@@ -1,0 +1,10 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- Android 11+: lets the app see installed UPI apps (PhonePe, GPay, Paytm…) -->
+  <queries>
+    <package android:name="com.phonepe.app" />
+    <intent>
+      <action android:name="android.intent.action.VIEW" />
+      <data android:scheme="upi" />
+    </intent>
+  </queries>
+</manifest>

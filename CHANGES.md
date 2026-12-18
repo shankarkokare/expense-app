@@ -1,0 +1,26 @@
+# Build 2026.12.18-1: what changed
+
+Publish the new `firestore.rules` (Firebase console → Firestore → Rules, or `firebase deploy --only firestore:rules`) **before** installing the new app build. Most of the new permissions are enforced there.
+
+| # | Request | What was done | Main files |
+|---|---------|---------------|-----------|
+| 1 | Admin: delete and modify events | Event screen has **Edit Event** and **Delete Event** buttons (admin can edit any event). Deleting keeps the event's expenses, unlinked, with the event name still shown and a timeline note. | `screens/events/EventDetail.js`, `services/db.js` (`deleteEvent`) |
+| 2 | Supervisor can create events | **Create Event** is now shown to supervisors. They pick from the users the admin assigned to them. They are always a member, can see every expense of their event, and can edit or complete their own events. Only the admin deletes. | `EventForm.js`, `EventsScreen.js`, `RootNavigator.js` |
+| 3 | Supervisor: full dropdown-list access | Supervisors can add, change, hide and delete items in every dropdown list (Farms → Dropdown lists). | `theme.js` (`MASTER_LISTS`), `MasterLists.js` |
+| 4 | Bank SMS: admin edits and deletes | Each bank transaction has **Edit** and **Delete** for the admin, at any status. Edit covers amount, paid to, date, bank, account, UTR/ref and mode. A rejected or linked one can be sent back for review. Delete leaves any expense already created from it. | `BankTxnReview.js`, `db.js` (`updateBankTxn`, `deleteBankTxn`) |
+| 5 | Received money → Crop lists crops awaiting sale | Choosing type **Crop** shows a dropdown of every crop in *Sell Awaiting*, with stock left. Then enter rate, final amount, buyer and date. This records the sale on the crop and adds the money to Received Funds. | `ReceivedFunds.js` |
+| 6 | Harvest → Sell Awaiting → sell (rate + final amount) | New crop stages: **Growing → Sell Awaiting → Sold**. Harvesting moves a crop to Sell Awaiting. **Sell Crop** asks for rate (required), optional quantity and **final amount**, which defaults to qty × rate and can be changed, plus "fully sold / more left". Admin, supervisors **and users** can sell. Farms screens get *Sell Awaiting* and *Sold* filters. Older "Harvested" crops count as Sell Awaiting until they are fully sold. | `HarvestPanel.js`, `cropSales.js`, `CropCard.js`, `FarmsScreen.js`, `FarmDetail.js` |
+| 7 | Admin grants loan access | Loan screen → **Payment access** (admin): choose supervisors or users. They see that loan under Money → Lend & Borrow and can record its payments, EMIs included. They can't edit or delete it. | `LoanDetail.js`, `db.js` (`setLoanAccess`, `watchLoans`) |
+| 8 | Duplicate expense check | Before saving, the app checks **expense type + date + amount + vendor** across all admin, supervisor and user expenses. On a match it shows "Expense already exists" with the matching expense and does not save. This covers new requests, admin expenses, bank SMS approvals, edits and type changes. It is also enforced in the rules, so two phones saving at once can't both go through. The first time the admin opens the new build, existing expenses are indexed automatically. | `db.js` (`assertNoDuplicate`, `expenseKeys`), `RootNavigator.js` |
+| 9 | Admin changes expense category, person, child | Expense screen (admin) → **Expense type · Change**. Pick any type, its "expense for", the **child** (Child) or **person** (Personal). Works at any status and is noted in the timeline. Personal expenses can now name a person from Dropdown lists → Persons. | `components/CategoryChange.js`, `ExpenseTypeFields.js` |
+| 10 | Gifts expense type | New **Gifts** type. Its items can be added in Dropdown lists → Expense items → Gifts. | `theme.js`, rules |
+| 11 | Event expense shows "Event: name" | New event expenses are titled with just the expense name. Older ones have the "Event name:" prefix hidden on cards, the detail screen and the PDFs. | `format.js` (`expTitle`), `NewRequest.js` |
+| 12 | Record Payment with interest / principal / UTR | Renamed to **Record Payment**. It has separate **Interest** and **Principal** boxes, each reducing its own balance, plus a **UTR / reference no.** field and a "due now" line. For money lent, each payment also creates an entry in **Received Funds** (type "Loan repayment", with the UTR). Removing the payment removes that entry. | `LoanDetail.js`, `loan.js`, `db.js` (`addLoanPayment`) |
+| 13 | Couldn't back-date a payment | The date picker no longer stops at the loan date. Any past date can be picked; future dates are blocked. A date before the loan date asks for confirmation. | `LoanDetail.js` |
+| 14 | Only one growing crop per farm | A new crop can't be registered on a farm that already has a crop growing. The farm is marked "growing" in the picker, the farm screen hides the register button, and the save is refused. | `CropForm.js`, `FarmDetail.js`, `db.js` (`createCrop`) |
+| 15 | (blank in the request) | Nothing done. | |
+
+## Notes
+- Item 14 is checked by the app. Firestore rules can't count the other crops on a farm.
+- Expenses with "amount as per bill" (₹0) aren't duplicate-checked until an amount is entered.
+- Loan payments recorded before this build stay as they were: interest first, then principal.

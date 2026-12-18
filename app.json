@@ -1,0 +1,31 @@
+{
+  "expo": {
+    "name": "Expense Manager",
+    "slug": "be-expense-manager",
+    "version": "1.0.0",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.beshankar.expense",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
+    },
+    "android": {
+      "package": "com.beshankar.expense"
+    },
+    "plugins": [
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow access to your photos to attach bills to expense requests.",
+          "cameraPermission": "Allow camera access to take photos of bills."
+        }
+      ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "5a426abc-e2f8-4326-aed5-120881f7935a"
+      }
+    }
+  }
+}
