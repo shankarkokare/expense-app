@@ -45,3 +45,4 @@ export const useReceivedFunds = (profile) =>
   useLive((cb) => api.watchReceivedFunds(profile, cb), [profile?.id, profile?.role], !!profile);
 // Source-of-funds links (admin & supervisors)
 export const useFundUses = (enabled = true) => useLive((cb) => api.watchFundUses(cb), [], enabled);
+export const useReminders = (profile) => useLive((cb) => api.watchReminders(profile, cb), [profile?.id, profile?.role], !!profile);

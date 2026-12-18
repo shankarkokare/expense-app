@@ -173,7 +173,7 @@ export default function PayButtons({ amount, vendor, note, refCode, profile, onR
                   scroll={false}
                 />
               </View>
-              <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 4 }}>
+              <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 4, paddingBottom: 40 }}>
                 {(sms.tab === 'debits' ? sms.debits : sms.all).length === 0 ? (
                   <Text style={{ color: colors.muted }}>No messages in the last 10 days.</Text>
                 ) : null}

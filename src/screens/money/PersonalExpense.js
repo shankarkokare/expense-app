@@ -11,6 +11,8 @@ import { colors } from '../../theme';
 import { money, fmtDate, todayISO, isISODate } from '../../utils/format';
 import { isValidVpa } from '../../utils/upi';
 import { PAY_MODES, sortEntries, receivedBalances, receivedTitle } from '../../utils/moneyBooks';
+import PdfButton from '../../components/PdfButton';
+import { pocketDoc } from '../../utils/moneyPdf';
 
 const COLOR = '#C2185B';
 const blank = () => ({ to: null, amount: '', date: todayISO(), note: '', receivedId: null, upiId: '', mode: 'Cash' });
@@ -214,7 +216,10 @@ function AdminPersonal({ profile, entries }) {
           </View>
         </Card>
       ) : (
-        <Button title="Give Money" icon="add" onPress={() => setAdding(true)} style={{ marginBottom: 14 }} />
+        <>
+          <Button title="Give Money" icon="add" onPress={() => setAdding(true)} style={{ marginBottom: 10 }} />
+          {entries.length ? <PdfButton build={() => pocketDoc(entries)} preparedBy={profile.name} /> : null}
+        </>
       )}
 
       <Title>Payments ({list.length})</Title>

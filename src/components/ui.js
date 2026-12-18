@@ -64,21 +64,22 @@ export function Collapsible({ title, count, icon, children, initiallyOpen = fals
 }
 
 // Numbered form section with a heading
-export function Section({ step, title, subtitle, children, style }) {
+export function Section({ step, title, subtitle, children, style, icon, color = colors.primary }) {
   return (
-    <View style={[styles.card, { padding: 16 }, style]}>
-      <View style={[styles.row, { marginBottom: 12 }]}>
-        {step ? (
-          <View style={styles.stepDot}>
-            <Text style={{ color: '#fff', fontWeight: '800', fontSize: 13 }}>{step}</Text>
+    <View style={[styles.card, { padding: 0, overflow: 'hidden' }, style]}>
+      <View style={[styles.row, { paddingHorizontal: 16, paddingVertical: 12, backgroundColor: color + '0F', borderBottomWidth: 1, borderBottomColor: color + '1F' }]}>
+        {step || icon ? (
+          <View style={[styles.stepDot, { backgroundColor: color, width: 32, height: 32, borderRadius: 11 }]}>
+            {icon ? <Ionicons name={icon} size={17} color="#fff" /> : <Text style={{ color: '#fff', fontWeight: '800', fontSize: 14 }}>{step}</Text>}
           </View>
         ) : null}
         <View style={{ flex: 1 }}>
           <Text style={{ fontSize: 16, fontWeight: '800', color: colors.text }}>{title}</Text>
           {subtitle ? <Text style={{ fontSize: 12, color: colors.muted, marginTop: 1 }}>{subtitle}</Text> : null}
         </View>
+        {step && icon ? <Text style={{ color: color, fontWeight: '800', fontSize: 12 }}>STEP {step}</Text> : null}
       </View>
-      {children}
+      <View style={{ padding: 16, paddingBottom: 8 }}>{children}</View>
     </View>
   );
 }

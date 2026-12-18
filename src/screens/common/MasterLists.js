@@ -25,6 +25,10 @@ function ListCard({ listKey, items, profile }) {
   const isFert = listKey === 'fertilizer';
   const isExpItem = listKey === 'expenseItem';
   const isPerson = listKey === 'person';
+  const isShareName = listKey === 'shareName'; // NSE symbol for live prices
+  const extraKey = isPerson ? 'upiId' : isShareName ? 'symbol' : null;
+  const extraLabel = isPerson ? 'UPI ID' : 'NSE symbol (for live price)';
+  const extraPh = isPerson ? 'e.g. 9876543210@ybl' : 'e.g. RELIANCE, TCS, INFY'
   const [upi, setUpi] = useState('');
   const [editUpi, setEditUpi] = useState('');
   const [evTypes, setEvTypes] = useState([]); // "Other" items: event types they belong to (optional)
@@ -59,7 +63,7 @@ function ListCard({ listKey, items, profile }) {
         ...(meta.byCategory ? { category: cat, fields: fields || guessItemFields(n) } : {}),
         ...(isExpItem && cat === 'other' && evTypes.length ? { eventTypes: evTypes } : {}),
         ...(isFert ? { defaultRate: Number(rate) > 0 ? Number(rate) : null, unit } : {}),
-        ...(isPerson && upi.trim() ? { upiId: upi.trim() } : {}),
+        ...(extraKey && upi.trim() ? { [extraKey]: isShareName ? upi.trim().toUpperCase() : upi.trim() } : {}),
       };
       await addMasterItem(profile, listKey, n, extra);
       setName('');
@@ -127,11 +131,12 @@ function ListCard({ listKey, items, profile }) {
               <Text style={{ color: colors.primaryDark, fontSize: 12 }}>{i.defaultRate ? `Default ₹${i.defaultRate} / ${i.unit || 'unit'}` : `No default rate${i.unit ? ' · ' + i.unit : ''}`}</Text>
             ) : null}
             {isPerson ? <Text style={{ color: colors.primaryDark, fontSize: 12 }}>{i.upiId ? `UPI: ${i.upiId}` : 'No UPI ID'}</Text> : null}
-            {isPerson && editId === i.id ? (
+            {isShareName ? <Text style={{ color: colors.primaryDark, fontSize: 12 }}>{i.symbol ? `Symbol: ${i.symbol}` : 'No symbol (no live price)'}</Text> : null}
+            {extraKey && editId === i.id ? (
               <View style={{ marginTop: 8 }}>
-                <Input label="UPI ID" value={editUpi} onChangeText={setEditUpi} autoCapitalize="none" placeholder="e.g. 9876543210@ybl" />
+                <Input label={extraLabel} value={editUpi} onChangeText={setEditUpi} autoCapitalize={isShareName ? 'characters' : 'none'} placeholder={extraPh} />
                 <View style={ui.row}>
-                  <Button small title="Save" onPress={() => updateMasterItem(i.id, { upiId: editUpi.trim() }).then(() => setEditId(null)).catch((e) => Alert.alert('Error', e.message))} style={{ marginRight: 8 }} />
+                  <Button small title="Save" onPress={() => updateMasterItem(i.id, { [extraKey]: isShareName ? editUpi.trim().toUpperCase() : editUpi.trim() }).then(() => setEditId(null)).catch((e) => Alert.alert('Error', e.message))} style={{ marginRight: 8 }} />
                   <Button small variant="outline" title="Cancel" onPress={() => setEditId(null)} />
                 </View>
               </View>
@@ -199,11 +204,11 @@ function ListCard({ listKey, items, profile }) {
               </View>
             ) : null}
           </View>
-          {canEdit && (isFert || isPerson) && editId !== i.id ? (
+          {canEdit && (isFert || extraKey) && editId !== i.id ? (
             <TouchableOpacity
               onPress={() => {
                 setEditId(i.id);
-                setEditUpi(i.upiId || '');
+                setEditUpi(i[extraKey] || '');
                 setEditRate(i.defaultRate ? String(i.defaultRate) : '');
                 setEditUnit(i.unit || 'Bag');
               }}
@@ -224,7 +229,7 @@ function ListCard({ listKey, items, profile }) {
 
       {canEdit ? (
         <View style={{ marginTop: 12 }}>
-          <Input value={name} onChangeText={setName} placeholder={meta.placeholder} onSubmitEditing={isFert || isExpItem || isPerson ? undefined : add} returnKeyType="done" />
+          <Input value={name} onChangeText={setName} placeholder={meta.placeholder} onSubmitEditing={isFert || isExpItem || extraKey ? undefined : add} returnKeyType="done" />
           {isFert ? (
             <View style={ui.row}>
               <View style={{ flex: 1, marginRight: 6 }}>
@@ -235,7 +240,7 @@ function ListCard({ listKey, items, profile }) {
               </View>
             </View>
           ) : null}
-          {isPerson ? <Input label="UPI ID (optional)" value={upi} onChangeText={setUpi} autoCapitalize="none" placeholder="e.g. 9876543210@ybl" /> : null}
+          {extraKey ? <Input label={`${extraLabel} (optional)`} value={upi} onChangeText={setUpi} autoCapitalize={isShareName ? 'characters' : 'none'} placeholder={extraPh} /> : null}
           {isExpItem && name.trim() ? (
             <>
               <Text style={{ color: colors.muted, fontSize: 12, marginBottom: 6 }}>How is it entered?</Text>

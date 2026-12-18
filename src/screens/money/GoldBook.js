@@ -8,6 +8,8 @@ import DateField from '../../components/DateField';
 import { colors } from '../../theme';
 import { money, fmtDate, todayISO, isISODate } from '../../utils/format';
 import { PAY_MODES, sortEntries } from '../../utils/moneyBooks';
+import PdfButton from '../../components/PdfButton';
+import { goldDoc } from '../../utils/moneyPdf';
 
 const GOLD = '#C9A227';
 const GOLD_DARK = '#8A6D0F';
@@ -147,7 +149,10 @@ export default function GoldBook({ profile }) {
           </View>
         </Card>
       ) : (
-        <Button title="Add Gold Purchase" icon="add" onPress={() => setAdding(true)} style={{ marginBottom: 14 }} />
+        <>
+          <Button title="Add Gold Purchase" icon="add" onPress={() => setAdding(true)} style={{ marginBottom: 10 }} />
+          {entries.length ? <PdfButton build={() => goldDoc(entries)} preparedBy={profile.name} /> : null}
+        </>
       )}
 
       <Title>Purchases ({list.length})</Title>

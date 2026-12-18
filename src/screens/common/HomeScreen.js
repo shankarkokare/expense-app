@@ -2,7 +2,8 @@ import React from 'react';
 import { View, Text, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../context/AuthContext';
-import { useExpenses, useBankTxns, useUsers, useSettlements, useFundTxns, useEvents, useInbox } from '../../hooks';
+import { useExpenses, useBankTxns, useUsers, useSettlements, useFundTxns, useEvents, useInbox, useReminders } from '../../hooks';
+import { todayISO } from '../../utils/format';
 import { Screen, Loader, Title, useLayout } from '../../components/ui';
 import ExpenseCard from '../../components/ExpenseCard';
 import { openAssistant } from '../../services/voice';
@@ -100,6 +101,7 @@ export default function HomeScreen({ navigation }) {
   const fundTxns = useFundTxns(profile);
   const events = useEvents(profile);
   const inbox = useInbox(isAdmin);
+  const reminders = useReminders(profile);
   if (!expenses) return <Loader />;
 
   const go = (name, params) => goTo(navigation, name, params);
@@ -135,6 +137,9 @@ export default function HomeScreen({ navigation }) {
     if (info) att.push({ icon: 'help-circle', color: '#E53935', value: info, label: 'need more information', go: isSup ? 'Tasks' : 'My Requests' });
   }
 
+  const dueRem = (reminders || []).filter((r) => r.forUid === profile.id && r.status !== 'done' && r.date <= todayISO()).length;
+  if (dueRem) att.unshift({ icon: 'alarm', color: '#5E35B1', value: dueRem, label: `reminder${dueRem === 1 ? '' : 's'} due`, go: 'Reminders' });
+
   // ---------- quick actions ----------
   const actions = [
     { icon: 'add-circle', color: colors.primary, label: isAdmin ? 'Add expense' : 'New request', go: 'NewRequest' },
@@ -144,6 +149,7 @@ export default function HomeScreen({ navigation }) {
     { icon: 'leaf', color: '#1B7F5A', label: 'Farms', go: 'Farms' },
     ...(isAdmin ? [{ icon: 'analytics', color: '#2D6CDF', label: 'Insights', go: 'Dashboard' }] : [{ icon: 'pie-chart', color: '#2D6CDF', label: 'Reports', go: 'Reports' }]),
     ...(isAdmin || isSup ? [{ icon: 'swap-horizontal', color: '#0E8C8C', label: 'Settlements', go: 'Settlements' }] : []),
+    { icon: 'alarm', color: '#5E35B1', label: 'Reminders', go: 'Reminders' },
     { icon: 'card', color: '#00897B', label: 'Bank SMS', go: 'Bank' },
   ];
   const cols = isTablet ? 8 : 4;

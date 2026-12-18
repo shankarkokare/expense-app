@@ -11,6 +11,8 @@ import { blankSection, blankLine, computeTotal, sectionsError, flattenItems, uni
 import { Screen, Section, Input, Button, Chips, Label, styles as ui } from '../../components/ui';
 import Select from '../../components/Select';
 import DateField from '../../components/DateField';
+import CategoryTiles from '../../components/CategoryTiles';
+import { catOf } from '../../utils/format';
 import { colors, CATEGORIES, SUBCATEGORIES, EVENT_TYPES, PAYMENT_MODES, ENTRY_STYLES } from '../../theme';
 import { todayISO, money, fmtDate } from '../../utils/format';
 
@@ -183,7 +185,23 @@ export default function NewRequest({ navigation, route }) {
         </View>
       ) : null}
 
-      <Section step="1" title="What is it for?">
+      {/* summary of what is being raised */}
+      <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: catOf(f.category).color, borderRadius: 22, padding: 16, marginBottom: 14, overflow: 'hidden' }}>
+        <View style={{ position: 'absolute', right: -26, top: -30, width: 110, height: 110, borderRadius: 55, backgroundColor: 'rgba(255,255,255,0.14)' }} />
+        <View style={{ width: 46, height: 46, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.22)', alignItems: 'center', justifyContent: 'center', marginRight: 12 }}>
+          <Ionicons name={catOf(f.category).icon} size={24} color="#fff" />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={{ color: 'rgba(255,255,255,0.85)', fontSize: 12, fontWeight: '600' }}>{isAdmin ? 'New expense' : 'New request'}</Text>
+          <Text style={{ color: '#fff', fontSize: 18, fontWeight: '800' }} numberOfLines={1}>
+            {catOf(f.category).label}
+            {f.subTypeLabel ? ` · ${f.subTypeLabel}` : ''}
+          </Text>
+        </View>
+        <Text style={{ color: '#fff', fontSize: 20, fontWeight: '800' }}>{total > 0 ? money(total) : ''}</Text>
+      </View>
+
+      <Section step="1" icon="apps" title="What is it for?" color={catOf(f.category).color}>
         {isSup && normalUsers.length ? (
           <Select
             label="Request for"
@@ -193,7 +211,7 @@ export default function NewRequest({ navigation, route }) {
           />
         ) : null}
         <Label>Expense type</Label>
-        <Chips
+        <CategoryTiles
           options={
             isAdmin
               ? CATEGORIES.filter((c) => c.key === 'personal') // admin raises only personal expenses
@@ -205,7 +223,6 @@ export default function NewRequest({ navigation, route }) {
           }
           value={f.category}
           onChange={changeCategory}
-          scroll={false}
         />
         {f.category === 'personal' && !fixedEvent && openEvents.length ? (
           <Select
@@ -228,7 +245,7 @@ export default function NewRequest({ navigation, route }) {
         <ExpenseTypeFields f={f} setF={setF} />
       </Section>
 
-      <Section step="2" title={cfg.title} subtitle={cfg.subtitle || 'Quantity × rate is calculated for you. Or just enter the amount.'}>
+      <Section step="2" icon="list" color="#2D6CDF" title={cfg.title} subtitle={cfg.subtitle || 'Quantity × rate is calculated for you. Or just enter the amount.'}>
         {canChooseEntry ? <Chips options={ENTRY_STYLES} value={entry} onChange={changeEntry} scroll={false} /> : null}
         <LineItems
           sections={f.sections}
@@ -246,7 +263,7 @@ export default function NewRequest({ navigation, route }) {
         />
       </Section>
 
-      <Section step="3" title="Vendor & details">
+      <Section step="3" icon="storefront" color="#7B4DD6" title="Vendor & details">
         <Select
           label="Vendor (optional)"
           value={f.vendor ? f.vendor.id : '__none'}
@@ -262,7 +279,7 @@ export default function NewRequest({ navigation, route }) {
       </Section>
 
       {isAdmin ? (
-        <Section step="4" title="Payment">
+        <Section step="4" icon="cash" color="#00897B" title="Payment">
           <Chips
             options={[
               { key: 'paid', label: 'Already paid', icon: 'checkmark-done-outline' },
@@ -286,7 +303,7 @@ export default function NewRequest({ navigation, route }) {
         </Section>
       ) : null}
 
-      <Section step={isAdmin ? '5' : '4'} title="Bills / quotation" subtitle="Optional: photo or PDF">
+      <Section step={isAdmin ? '5' : '4'} icon="camera" color="#F57C00" title="Bills / quotation" subtitle="Optional: photo or PDF">
         <BillPicker onPicked={(file) => setBills((b) => [...b, file])} busy={busy} />
         {bills.length ? <BillGallery bills={bills} onRemove={(file) => setBills((b) => b.filter((x) => x !== file))} /> : null}
       </Section>

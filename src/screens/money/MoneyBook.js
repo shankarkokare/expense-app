@@ -4,6 +4,10 @@ import { Ionicons } from '@expo/vector-icons';
 import { useMoneyEntries, useMasterItems } from '../../hooks';
 import { addMoneyEntry, deleteMoneyEntry, addMasterItem } from '../../services/db';
 import Select from '../../components/Select';
+import SharePortfolio from '../../components/SharePortfolio';
+import PdfButton from '../../components/PdfButton';
+import { shareDoc } from '../../utils/moneyPdf';
+import { cachedPrices } from '../../utils/sharePrice';
 import { Card, Chips, Button, Title, Input, Empty, Loader, Label, Grid, styles as ui } from '../../components/ui';
 import DateField from '../../components/DateField';
 import { colors } from '../../theme';
@@ -20,7 +24,8 @@ function Tile({ label, value, color, sub }) {
   );
 }
 
-const blank = () => ({ direction: 'out', amount: '', date: todayISO(), party: '', mode: 'UPI', note: '', holderId: null });
+const blank = () => ({ direction: 'out', amount: '', amountEdited: false, date: todayISO(), party: '', mode: 'UPI', note: '', holderId: null, shareId: null, qty: '', price: '' });
+const r2 = (x) => Math.round(x * 100) / 100;
 
 // Share market / Pratima book: loads only this book's entries
 export default function MoneyBook({ book, profile }) {
@@ -34,6 +39,7 @@ export default function MoneyBook({ book, profile }) {
   const [dirFilter, setDirFilter] = useState('all');
   const [holderFilter, setHolderFilter] = useState('all');
   const [newHolder, setNewHolder] = useState(null); // admin / supervisor adding an account holder
+  const [newShare, setNewShare] = useState(null); // { name, symbol } while adding a share name
   const masters = useMasterItems();
   if (!entries || !masters) return <Loader />;
 
@@ -42,6 +48,32 @@ export default function MoneyBook({ book, profile }) {
   const canAddHolder = ['admin', 'supervisor'].includes(profile.role);
   const holders = masters.filter((m) => m.list === 'shareHolder' && m.active !== false).sort((a, b) => a.name.localeCompare(b.name));
   const holderName = (id) => (holders.find((h) => h.id === id) || {}).name || '';
+  const shares = masters.filter((m) => m.list === 'shareName' && m.active !== false).sort((a, b) => a.name.localeCompare(b.name));
+  const share = shares.find((x) => x.id === f.shareId) || null;
+  const saveShare = async () => {
+    const n = (newShare?.name || '').trim();
+    if (!n) return Alert.alert('Share', 'Enter the share name.');
+    if (shares.some((x) => x.name.toLowerCase() === n.toLowerCase())) return Alert.alert('Already added', `"${n}" is already in the list.`);
+    try {
+      const sym = (newShare.symbol || '').trim().toUpperCase();
+      const ref = await addMasterItem(profile, 'shareName', n, sym ? { symbol: sym } : {});
+      setF((x) => ({ ...x, shareId: ref.id }));
+      setNewShare(null);
+    } catch (e) {
+      Alert.alert('Error', e.message);
+    }
+  };
+  // quantity × price fills the amount until it is typed by hand (brokerage, charges)
+  const updShare = (p) =>
+    setF((x) => {
+      const n = { ...x, ...p };
+      if (!n.amountEdited && ('qty' in p || 'price' in p)) {
+        const q = Number(n.qty);
+        const pr = Number(n.price);
+        n.amount = q > 0 && pr > 0 ? String(r2(q * pr)) : n.amount;
+      }
+      return n;
+    });
   const saveHolder = async () => {
     const n = (newHolder || '').trim();
     if (!n) return;
@@ -67,7 +99,16 @@ export default function MoneyBook({ book, profile }) {
     if (!isISODate(f.date)) return Alert.alert('Date', 'Choose a date.');
     setBusy(true);
     try {
-      await addMoneyEntry(profile, book, { ...f, mode: f.direction === 'value' ? '' : f.mode, ...(isShare && f.holderId ? { holderId: f.holderId, holderName: holderName(f.holderId) } : { holderId: null }) });
+      const shareFields =
+        isShare && share && f.direction !== 'value'
+          ? { shareId: share.id, shareName: share.name, symbol: share.symbol || '', qty: Number(f.qty) > 0 ? Number(f.qty) : null, price: Number(f.price) > 0 ? Number(f.price) : null }
+          : { shareId: null, qty: null, price: null };
+      await addMoneyEntry(profile, book, {
+        ...f,
+        mode: f.direction === 'value' ? '' : f.mode,
+        ...(isShare && f.holderId ? { holderId: f.holderId, holderName: holderName(f.holderId) } : { holderId: null }),
+        ...shareFields,
+      });
       setF(blank());
       setAdding(false);
     } catch (e) {
@@ -116,16 +157,61 @@ export default function MoneyBook({ book, profile }) {
         />
       ) : null}
       <Grid items={tiles} keyExtractor={(t) => t.label} renderItem={(t) => <Tile {...t} />} />
+      {isShare ? <SharePortfolio entries={scoped} shares={shares} /> : null}
+      {isShare && scoped.length ? <PdfButton build={async () => shareDoc(scoped, shares, await cachedPrices())} preparedBy={profile.name} /> : null}
 
       {adding ? (
         <Card style={{ padding: 16 }}>
           <Title style={{ marginTop: 0 }}>New {meta.title} entry</Title>
           <Label>Type</Label>
           <Chips options={meta.directions} value={f.direction} onChange={set('direction')} scroll={false} />
+          {isShare && f.direction !== 'value' ? (
+            <>
+              <Select
+                label="Share"
+                value={f.shareId || '__none'}
+                options={[{ key: '__none', label: 'Not a single share (e.g. money added)', icon: 'remove-circle-outline' }, ...shares.map((x) => ({ key: x.id, label: x.name, sub: x.symbol ? `NSE: ${x.symbol}` : 'No symbol', icon: 'trending-up-outline' }))]}
+                onChange={(k) => updShare({ shareId: k === '__none' ? null : k })}
+                searchable={shares.length > 7}
+              />
+              {canAddHolder ? (
+                newShare ? (
+                  <View style={{ marginTop: -6, marginBottom: 6 }}>
+                    <View style={ui.row}>
+                      <View style={{ flex: 3, marginRight: 6 }}>
+                        <Input value={newShare.name} onChangeText={(v) => setNewShare((x) => ({ ...x, name: v }))} placeholder="Share name, e.g. Reliance" autoFocus />
+                      </View>
+                      <View style={{ flex: 2 }}>
+                        <Input value={newShare.symbol} onChangeText={(v) => setNewShare((x) => ({ ...x, symbol: v }))} placeholder="NSE symbol" autoCapitalize="characters" />
+                      </View>
+                    </View>
+                    <View style={[ui.row, { marginTop: -6, marginBottom: 12 }]}>
+                      <Button small title="Add share" onPress={saveShare} style={{ marginRight: 8 }} />
+                      <Button small variant="outline" title="Cancel" onPress={() => setNewShare(null)} />
+                    </View>
+                  </View>
+                ) : (
+                  <Text style={{ color: colors.primary, marginTop: -8, marginBottom: 12 }} onPress={() => setNewShare({ name: '', symbol: '' })}>
+                    + Add share name
+                  </Text>
+                )
+              ) : null}
+              {share ? (
+                <View style={ui.row}>
+                  <View style={{ flex: 1, marginRight: 6 }}>
+                    <Input label="Quantity" value={f.qty} onChangeText={(v) => updShare({ qty: v })} keyboardType="decimal-pad" placeholder="e.g. 10" />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Input label="Price per share (₹)" value={f.price} onChangeText={(v) => updShare({ price: v })} keyboardType="decimal-pad" placeholder="e.g. 2450" />
+                  </View>
+                </View>
+              ) : null}
+            </>
+          ) : null}
           <Input
             label={f.direction === 'value' ? 'Current portfolio value (₹) *' : 'Amount (₹) *'}
             value={f.amount}
-            onChangeText={set('amount')}
+            onChangeText={(v) => (isShare ? updShare({ amount: v, amountEdited: true }) : set('amount')(v))}
             keyboardType="decimal-pad"
             placeholder="e.g. 25000"
           />
@@ -190,6 +276,7 @@ export default function MoneyBook({ book, profile }) {
                   </Text>
                   <Text style={{ color: colors.muted, fontSize: 12 }}>
                     {fmtDate(e.date)}
+                    {e.shareName ? ` · ${e.shareName}${e.qty ? ` × ${e.qty}` : ''}${e.price ? ` @ ${money(e.price)}` : ''}` : ''}
                     {e.holderName ? ` · ${e.holderName}` : ''}
                     {e.party ? ` · ${e.party}` : ''}
                     {e.mode ? ` · ${e.mode}` : ''}

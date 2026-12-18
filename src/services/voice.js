@@ -187,10 +187,15 @@ const MR = {
 const EN = { req: (n) => `${n} expense request${n === 1 ? '' : 's'}`, is: (n) => (n === 1 ? 'is' : 'are') };
 
 // Short sentences: what is waiting for this person
-export function pendingLines(profile, { expenses = [], bankTxns = [], settlements = [], fundTxns = [] }, lang = 'en') {
+export function pendingLines(profile, { expenses = [], bankTxns = [], settlements = [], fundTxns = [], reminders = [] }, lang = 'en') {
   const mr = lang === 'mr';
   const r = (n) => rupeesText(n, lang);
   const out = [];
+  const d = new Date();
+  const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const due = reminders.filter((x) => x.forUid === profile.id && x.status !== 'done' && x.date <= today);
+  if (due.length)
+    out.push(mr ? `आज ${due.length} ${due.length === 1 ? 'आठवण' : 'आठवणी'}: ${due.slice(0, 3).map((x) => x.title).join(', ')}.` : `${due.length} reminder${due.length === 1 ? '' : 's'} due: ${due.slice(0, 3).map((x) => x.title).join(', ')}.`);
   const mineOf = (e) => e.requestedBy === profile.id || e.raisedBy === profile.id;
   if (profile.role === 'admin') {
     const pend = expenses.filter((e) => e.status === 'pending');
@@ -228,3 +233,16 @@ export function summaryText(profile, data, lang = 'en') {
   const none = lang === 'mr' ? 'आज कोणतेही काम प्रलंबित नाही.' : 'Nothing is pending today.';
   return [`${greeting(lang)}, ${first}.`, ...(lines.length ? lines : [none])].join(' ');
 }
+
+// ---------- is the assistant on screen? (other pop-ups wait until it closes) ----------
+let assistantVisible = false;
+const visListeners = new Set();
+export const setAssistantVisible = (v) => {
+  assistantVisible = v;
+  visListeners.forEach((fn) => fn(v));
+};
+export const isAssistantVisible = () => assistantVisible;
+export const onAssistantVisible = (fn) => {
+  visListeners.add(fn);
+  return () => visListeners.delete(fn);
+};

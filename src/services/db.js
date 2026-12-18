@@ -1203,7 +1203,7 @@ export async function deleteLoan(id, loan) {
 export function watchMoneyEntries(profile, book, cb) {
   const col = collection(db, 'moneyEntries');
   const q =
-    profile.role === 'admin'
+    profile.role === 'admin' || (profile.role === 'supervisor' && book === 'share')
       ? query(col, where('book', '==', book))
       : book === 'personal'
       ? query(col, where('book', '==', book), where('recipientUid', '==', profile.id)) // money given to me
@@ -1213,7 +1213,9 @@ export function watchMoneyEntries(profile, book, cb) {
 // Extra fields kept on personal-expense / received-fund entries
 const MONEY_EXTRA = ['personId', 'recipientUid', 'receivedId', 'receivedLabel', 'payRef', 'upiId', 'fundType', 'fundTypeLabel', 'company', 'month', 'year',
   // share market: account holder · gold: purity, grams, rate per gram, ornaments, shop
-  'holderId', 'holderName', 'purity', 'grams', 'ratePerGram', 'ornament', 'shop'];
+  'holderId', 'holderName', 'purity', 'grams', 'ratePerGram', 'ornament', 'shop',
+  // share market: which share, how many, at what price
+  'shareId', 'shareName', 'symbol', 'qty', 'price'];
 export const addMoneyEntry = (profile, book, e) =>
   addDoc(collection(db, 'moneyEntries'), {
     book,
@@ -1642,3 +1644,72 @@ export async function createSettlementsBatch(admin, expenses, { mode, ref, note 
   await batch.commit();
   return Object.keys(groups).length;
 }
+
+// ---------- reminders (for yourself, or the admin / a supervisor sets one for someone else) ----------
+// Admin sees all; others see reminders for them and the ones they created.
+export function watchReminders(profile, cb) {
+  const col = collection(db, 'reminders');
+  if (profile.role === 'admin') return listen(col, cb);
+  let forMe = null;
+  let byMe = null;
+  const emit = () => {
+    if (!forMe || !byMe) return;
+    const m = new Map();
+    [...forMe, ...byMe].forEach((r) => m.set(r.id, r));
+    cb([...m.values()]);
+  };
+  const u1 = listen(query(col, where('forUid', '==', profile.id)), (x) => ((forMe = x), emit()));
+  const u2 = listen(query(col, where('createdBy', '==', profile.id)), (x) => ((byMe = x), emit()));
+  return () => {
+    u1();
+    u2();
+  };
+}
+
+export const addReminder = (profile, r) =>
+  addDoc(collection(db, 'reminders'), {
+    title: r.title.trim(),
+    note: (r.note || '').trim(),
+    date: r.date,
+    time: r.time || '',
+    repeat: r.repeat || 'none', // none | daily | weekly | monthly | yearly
+    forUid: r.forUser.id,
+    forName: r.forUser.name,
+    status: 'open',
+    createdBy: profile.id,
+    createdByName: profile.name,
+    createdByRole: profile.role,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+
+// next date for a repeating reminder (month end is kept: 31 Jan → 28 Feb)
+export function nextReminderDate(iso, repeat) {
+  const [y, m, d] = iso.split('-').map(Number);
+  const pad = (x) => String(x).padStart(2, '0');
+  const fmt = (dt) => `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}`;
+  if (repeat === 'daily') return fmt(new Date(y, m - 1, d + 1));
+  if (repeat === 'weekly') return fmt(new Date(y, m - 1, d + 7));
+  if (repeat === 'monthly' || repeat === 'yearly') {
+    const ny = repeat === 'yearly' ? y + 1 : m === 12 ? y + 1 : y;
+    const nm = repeat === 'yearly' ? m : m === 12 ? 1 : m + 1;
+    const last = new Date(ny, nm, 0).getDate();
+    return `${ny}-${pad(nm)}-${pad(Math.min(d, last))}`;
+  }
+  return iso;
+}
+
+// Done: a repeating reminder moves to its next date (after today); others are closed
+export function completeReminder(r, profile) {
+  const base = { doneBy: profile.id, doneByName: profile.name, lastDoneAt: Date.now(), updatedAt: serverTimestamp() };
+  if (r.repeat && r.repeat !== 'none') {
+    const n = new Date();
+    const today = `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`; // local date
+    let next = nextReminderDate(r.date, r.repeat);
+    for (let i = 0; i < 400 && next <= today; i++) next = nextReminderDate(next, r.repeat);
+    return updateDoc(doc(db, 'reminders', r.id), { ...base, date: next });
+  }
+  return updateDoc(doc(db, 'reminders', r.id), { ...base, status: 'done', doneAt: Date.now() });
+}
+export const reopenReminder = (r) => updateDoc(doc(db, 'reminders', r.id), { status: 'open', doneAt: null, updatedAt: serverTimestamp() });
+export const deleteReminder = (id) => deleteDoc(doc(db, 'reminders', id));

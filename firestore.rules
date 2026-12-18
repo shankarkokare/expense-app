@@ -317,13 +317,13 @@ service cloud.firestore {
       function canEditList(list) { return isAdmin() || isSupervisor(); }
       allow read: if approved();
       allow create: if approved()
-        && request.resource.data.list in ['farmType', 'fertilizer', 'insecticide', 'workType', 'tillingType', 'unit', 'person', 'child', 'expenseItem', 'fundType', 'shareHolder']
+        && request.resource.data.list in ['farmType', 'fertilizer', 'insecticide', 'workType', 'tillingType', 'unit', 'person', 'child', 'expenseItem', 'fundType', 'shareHolder', 'shareName']
         && canEditList(request.resource.data.list)
         && request.resource.data.name is string && request.resource.data.name.size() > 0
         && request.resource.data.createdBy == request.auth.uid;
       allow update: if canEditList(resource.data.list)
         && request.resource.data.list == resource.data.list
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active', 'name', 'category', 'fields', 'defaultRate', 'unit', 'upiId', 'phone', 'eventTypes']);
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active', 'name', 'category', 'fields', 'defaultRate', 'unit', 'upiId', 'phone', 'eventTypes', 'symbol']);
       allow delete: if isAdmin() || isSupervisor();
     }
 
@@ -389,15 +389,19 @@ service cloud.firestore {
         || (approved() && resource.data.createdBy == request.auth.uid)
         || (approved() && resource.data.get('recipientUid', null) == request.auth.uid)
         // supervisors pick the source of funds for an expense
-        || (isSupervisor() && resource.data.book == 'received');
+        || (isSupervisor() && resource.data.book == 'received')
+        // share market: admin & supervisors only, all entries
+        || (isSupervisor() && resource.data.book == 'share');
       allow create: if approved()
         && request.resource.data.createdBy == request.auth.uid
         && validEntry(request.resource.data)
+        && (request.resource.data.book != 'share' || isAdmin() || isSupervisor())
         && (!adminBook(request.resource.data) || isAdmin() || autoReceived(request.resource.data));
       allow update: if (isAdmin() || (approved() && resource.data.createdBy == request.auth.uid && (!adminBook(resource.data) || autoReceived(resource.data))))
         && request.resource.data.createdBy == resource.data.createdBy
         && validEntry(request.resource.data);
       allow delete: if isAdmin()
+        || (isSupervisor() && resource.data.book == 'share')
         || (approved() && resource.data.createdBy == request.auth.uid && !adminBook(resource.data))
         || ((isSupervisor() || (approved() && resource.data.createdBy == request.auth.uid)) && autoReceived(resource.data))
         // the owner of a loan removes a repayment someone else recorded
@@ -466,6 +470,28 @@ service cloud.firestore {
     }
         match /waMessages/{id} {
       allow read, write: if false;
+    }
+
+    // ---- reminders: for yourself; the admin (anyone) or a supervisor (their users) can set them for others ----
+    match /reminders/{id} {
+      function forMe() { return approved() && resource.data.forUid == request.auth.uid; }
+      function byMe() { return approved() && resource.data.createdBy == request.auth.uid; }
+      allow read: if isAdmin() || forMe() || byMe();
+      allow create: if approved()
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.title is string && request.resource.data.title.size() > 0
+        && request.resource.data.date is string && request.resource.data.date.size() == 10
+        && request.resource.data.status == 'open'
+        && (request.resource.data.forUid == request.auth.uid
+            || isAdmin()
+            || (isSupervisor() && request.resource.data.forUid in me().get('managedUsers', [])));
+      allow update: if request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.forUid == resource.data.forUid
+        && (isAdmin() || byMe()
+            // the person it is for marks it done (a repeating one moves to its next date)
+            || (forMe() && request.resource.data.diff(resource.data).affectedKeys()
+                 .hasOnly(['status', 'date', 'doneAt', 'doneBy', 'doneByName', 'lastDoneAt', 'updatedAt'])));
+      allow delete: if isAdmin() || byMe();
     }
 
     // ---- duplicate expense check: one key per live expense (type + date + amount + vendor) ----

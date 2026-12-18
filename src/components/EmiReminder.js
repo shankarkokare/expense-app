@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useLoans } from '../hooks';
 import { colors } from '../theme';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { money, fmtDate, todayISO } from '../utils/format';
 import { computeLoan } from '../utils/loan';
 import { EmiConfirm } from './EmiPanel';
@@ -16,6 +17,7 @@ export default function EmiReminder({ profile }) {
   const loans = useLoans(profile);
   const [snoozed, setSnoozed] = useState(null); // { key: 'YYYY-MM-DD' }
   const [hiddenNow, setHiddenNow] = useState({}); // closed for this app session
+  const insets = useSafeAreaInsets();
 
   const due = (loans || []).filter(
     (l) => l.createdBy === profile.id && l.interestType === 'emi' && l.emiState && l.repayment && computeLoan(l).emiDue
@@ -52,7 +54,7 @@ export default function EmiReminder({ profile }) {
     <Modal visible transparent animationType="slide" onRequestClose={() => setHiddenNow((h) => ({ ...h, [key]: true }))}>
       <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' }}>
         <View style={{ backgroundColor: '#fff', borderTopLeftRadius: 20, borderTopRightRadius: 20, maxHeight: '90%' }}>
-          <ScrollView contentContainerStyle={{ padding: 20 }} keyboardShouldPersistTaps="handled">
+          <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 20 + insets.bottom }} keyboardShouldPersistTaps="handled">
             <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
               <Ionicons name="alarm-outline" size={24} color={colors.warning} style={{ marginRight: 8 }} />
               <Text style={{ fontSize: 18, fontWeight: '800', color: colors.text, flex: 1 }}>EMI check</Text>

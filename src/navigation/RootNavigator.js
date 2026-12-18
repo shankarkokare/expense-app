@@ -3,6 +3,7 @@ import { TouchableOpacity, View } from 'react-native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../context/AuthContext';
 import { Loader } from '../components/ui';
 import { colors } from '../theme';
@@ -33,6 +34,8 @@ import ExpenseDetail from '../screens/common/ExpenseDetail';
 import ProfileScreen from '../screens/common/ProfileScreen';
 import ReportsScreen from '../screens/common/ReportsScreen';
 import HomeScreen from '../screens/common/HomeScreen';
+import RemindersScreen from '../screens/common/RemindersScreen';
+import ReminderAlert from '../components/ReminderAlert';
 
 import FarmsScreen from '../screens/farm/FarmsScreen';
 import FarmDetail from '../screens/farm/FarmDetail';
@@ -94,13 +97,16 @@ function useSupervisorBadges() {
 function makeTabs(tabs, useBadges = noBadges) {
   return function RoleTabs({ navigation }) {
     const badges = useBadges();
+    // leave room for the phone's own navigation buttons / gesture bar
+    const insets = useSafeAreaInsets();
+    const bottom = Math.max(insets.bottom, 8);
     return (
       <Tab.Navigator
         screenOptions={({ route }) => ({
           tabBarActiveTintColor: colors.primary,
           tabBarInactiveTintColor: colors.muted,
           tabBarLabelStyle: { fontSize: 11, fontWeight: '700' },
-          tabBarStyle: { borderTopWidth: 0, paddingTop: 6, height: 64, paddingBottom: 8, backgroundColor: '#fff', elevation: 16, shadowColor: '#0B3D2A', shadowOpacity: 0.1, shadowRadius: 12, shadowOffset: { width: 0, height: -3 } },
+          tabBarStyle: { borderTopWidth: 0, paddingTop: 6, height: 58 + bottom, paddingBottom: bottom, backgroundColor: '#fff', elevation: 16, shadowColor: '#0B3D2A', shadowOpacity: 0.1, shadowRadius: 12, shadowOffset: { width: 0, height: -3 } },
           tabBarIcon: ({ color, size, focused }) => (
             <View style={{ backgroundColor: focused ? colors.primaryLight : 'transparent', borderRadius: 14, paddingHorizontal: 14, paddingVertical: 3 }}>
               <Ionicons name={(tabs.find((t) => t[0] === route.name)[2] || '').replace(focused ? '-outline' : '@@', '')} size={size - 2} color={color} />
@@ -213,6 +219,7 @@ export default function RootNavigator() {
       <SmsAutoSync profile={profile} />
       <EmiReminder profile={profile} />
       <VoiceAssistant profile={profile} />
+      <ReminderAlert profile={profile} />
       {profile.role === 'admin' ? <ExpenseKeyBackfill profile={profile} /> : null}
       <Stack.Navigator screenOptions={stackOpts}>
       <Stack.Screen name="Main" component={Home} options={{ headerShown: false }} />
@@ -228,6 +235,7 @@ export default function RootNavigator() {
       <Stack.Screen name="EventDetail" component={EventDetail} options={{ title: 'Event' }} />
       <Stack.Screen name="FundLedger" component={FundLedger} options={{ title: 'Advance fund' }} />
       <Stack.Screen name="MasterLists" component={MasterLists} options={{ title: 'Dropdown Lists' }} />
+      <Stack.Screen name="Reminders" component={RemindersScreen} options={{ title: 'Reminders' }} />
       <Stack.Screen name="EditExpense" component={EditExpense} options={{ title: 'Edit Expense' }} />
       <Stack.Screen name="EventForm" component={EventForm} options={({ route }) => ({ title: route.params?.event ? 'Edit Event' : 'Create Event' })} />
       {profile.role === 'admin' ? (

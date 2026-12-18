@@ -12,6 +12,8 @@ import DateField from '../../components/DateField';
 import { colors, FUND_TYPES_DEFAULT, MONTHS, CATEGORIES } from '../../theme';
 import { money, fmtDate, todayISO, isISODate } from '../../utils/format';
 import { PAY_MODES, sortEntries, receivedBalances, receivedSummary, receivedTitle } from '../../utils/moneyBooks';
+import PdfButton from '../../components/PdfButton';
+import { receivedDoc } from '../../utils/moneyPdf';
 
 const COLOR = '#00897B';
 const thisYear = new Date().getFullYear();
@@ -199,7 +201,10 @@ export default function ReceivedFunds({ profile }) {
           </View>
         </Card>
       ) : (
-        <Button title="Add Received Funds" icon="add" onPress={() => setAdding(true)} style={{ marginBottom: 14 }} />
+        <>
+          <Button title="Add Received Funds" icon="add" onPress={() => setAdding(true)} style={{ marginBottom: 10 }} />
+          {received.length ? <PdfButton build={() => receivedDoc(received, bal)} preparedBy={profile.name} /> : null}
+        </>
       )}
       <Text style={{ color: colors.muted, fontSize: 12, marginBottom: 8 }}>Crop sales, new loans and money received back on lent loans are added here automatically. Choosing Crop sells a crop that is waiting to be sold. Tap an entry to see where it was used.</Text>
 

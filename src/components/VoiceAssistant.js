@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Modal, View, Text, TextInput, TouchableOpacity, ScrollView } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSpeechRecognitionEvent } from 'expo-speech-recognition';
-import { useExpenses, useBankTxns, useSettlements, useFundTxns, useUsers, useVendors } from '../hooks';
+import { useExpenses, useBankTxns, useSettlements, useFundTxns, useUsers, useVendors, useReminders } from '../hooks';
 import { useTypeLists } from './ExpenseTypeFields';
 import * as api from '../services/db';
 import {
@@ -18,12 +18,14 @@ import {
   openAssistant,
   isFirstOpenToday,
   markOpenedToday,
+  setAssistantVisible,
 } from '../services/voice';
 import { runAssistant, CANCEL } from '../voice/assistantFlow';
 import { phrases } from '../voice/phrases';
 import { isStop } from '../voice/parse';
 import { navigateTo } from '../navigation/navRef';
 import { colors } from '../theme';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const SILENT_REPEATS = 3; // no answer in 10 s → ask again, up to 3 times, then wait for a tap
 
@@ -38,7 +40,9 @@ export default function VoiceAssistant({ profile }) {
   const fundTxns = useFundTxns(profile);
   const users = useUsers(profile.role === 'admin');
   const vendors = useVendors();
+  const reminders = useReminders(profile);
   const lists = useTypeLists();
+  const insets = useSafeAreaInsets();
 
   const [open, setOpen] = useState(false);
   const [prompt, setPrompt] = useState(false); // later openings: "listen to the voice assistant?"
@@ -58,7 +62,7 @@ export default function VoiceAssistant({ profile }) {
   const autoStarted = useRef(false);
   const data = useRef({});
   const listsRef = useRef(lists);
-  data.current = { expenses: expenses || [], bankTxns: bankTxns || [], settlements: settlements || [], fundTxns: fundTxns || [], users: users || [], vendors: vendors || [] };
+  data.current = { expenses: expenses || [], bankTxns: bankTxns || [], settlements: settlements || [], fundTxns: fundTxns || [], users: users || [], vendors: vendors || [], reminders: reminders || [] };
   listsRef.current = lists;
   const ready = !!(expenses && bankTxns && settlements && fundTxns && vendors && (profile.role !== 'admin' || users));
 
@@ -269,6 +273,8 @@ export default function VoiceAssistant({ profile }) {
     [ready] // eslint-disable-line react-hooks/exhaustive-deps
   );
 
+  useEffect(() => setAssistantVisible(open), [open]);
+
   // stop talking when logging out
   useEffect(
     () => () => {
@@ -301,7 +307,7 @@ export default function VoiceAssistant({ profile }) {
   return (
     <Modal visible={open} transparent animationType="slide" onRequestClose={close}>
       <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(10,30,22,0.35)' }}>
-        <View style={{ backgroundColor: '#fff', borderTopLeftRadius: 26, borderTopRightRadius: 26, paddingBottom: 26, maxHeight: '80%', overflow: 'hidden' }}>
+        <View style={{ backgroundColor: '#fff', borderTopLeftRadius: 26, borderTopRightRadius: 26, paddingBottom: 18 + insets.bottom, maxHeight: '85%', overflow: 'hidden' }}>
           {/* header band */}
           <View style={{ backgroundColor: colors.primary, paddingHorizontal: 18, paddingTop: 16, paddingBottom: 18 }}>
             <View style={{ position: 'absolute', right: -30, top: -40, width: 130, height: 130, borderRadius: 65, backgroundColor: 'rgba(255,255,255,0.08)' }} />
