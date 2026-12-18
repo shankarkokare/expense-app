@@ -1,5 +1,5 @@
 import React from 'react';
-import { TouchableOpacity } from 'react-native';
+import { TouchableOpacity, View } from 'react-native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { Ionicons } from '@expo/vector-icons';
@@ -52,7 +52,7 @@ import EditExpense from '../screens/common/EditExpense';
 import BankTxnReview from '../screens/bank/BankTxnReview';
 import { useAutoSmsSync } from '../services/sms';
 import EmiReminder from '../components/EmiReminder';
-import VoiceGreeting from '../components/VoiceGreeting';
+import VoiceAssistant, { VoiceHeaderButton } from '../components/VoiceAssistant';
 import { useExpenses, useUsers, useBankTxns, useInbox } from '../hooks';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { backfillExpenseKeys } from '../services/db';
@@ -107,9 +107,12 @@ function makeTabs(tabs, useBadges = noBadges) {
           tabBarIcon: ({ color, size }) => <Ionicons name={tabs.find((t) => t[0] === route.name)[2]} size={size} color={color} />,
           tabBarBadge: badges[route.name] ? badges[route.name] : undefined,
           headerRight: () => (
-            <TouchableOpacity onPress={() => navigation.navigate('Profile')} style={{ marginRight: 16 }}>
-              <Ionicons name="person-circle-outline" size={28} color={colors.primary} />
-            </TouchableOpacity>
+            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+              <VoiceHeaderButton />
+              <TouchableOpacity onPress={() => navigation.navigate('Profile')} style={{ marginRight: 16 }}>
+                <Ionicons name="person-circle-outline" size={28} color={colors.primary} />
+              </TouchableOpacity>
+            </View>
           ),
         })}
       >
@@ -203,7 +206,7 @@ export default function RootNavigator() {
     <>
       <SmsAutoSync profile={profile} />
       <EmiReminder profile={profile} />
-      <VoiceGreeting profile={profile} />
+      <VoiceAssistant profile={profile} />
       {profile.role === 'admin' ? <ExpenseKeyBackfill profile={profile} /> : null}
       <Stack.Navigator screenOptions={stackOpts}>
       <Stack.Screen name="Home" component={Home} options={{ headerShown: false }} />

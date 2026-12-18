@@ -20,6 +20,17 @@
           "photosPermission": "Allow access to your photos to attach bills to expense requests.",
           "cameraPermission": "Allow camera access to take photos of bills."
         }
+      ],
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "Allow Expense Manager to use the microphone for the voice assistant.",
+          "speechRecognitionPermission": "Allow Expense Manager to understand your spoken answers.",
+          "androidSpeechServicePackages": [
+            "com.google.android.googlequicksearchbox",
+            "com.google.android.tts"
+          ]
+        }
       ]
     ],
     "extra": {

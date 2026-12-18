@@ -27,6 +27,7 @@
     "expo-print": "~15.0.8",
     "expo-sharing": "~14.0.8",
     "expo-speech": "~14.0.8",
+    "expo-speech-recognition": "sdk-54",
     "expo-status-bar": "~3.0.0",
     "firebase": "^12.0.0",
     "react": "19.1.0",
