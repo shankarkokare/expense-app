@@ -1,9 +1,6 @@
 import React from 'react';
-import { TouchableOpacity, View } from 'react-native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { Ionicons } from '@expo/vector-icons';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import AppHeader from '../components/AppHeader';
 import { useAuth } from '../context/AuthContext';
 import { Loader } from '../components/ui';
 import { colors } from '../theme';
@@ -56,13 +53,13 @@ import EditExpense from '../screens/common/EditExpense';
 import BankTxnReview from '../screens/bank/BankTxnReview';
 import { useAutoSmsSync } from '../services/sms';
 import EmiReminder from '../components/EmiReminder';
-import VoiceAssistant, { VoiceHeaderButton } from '../components/VoiceAssistant';
-import { useExpenses, useUsers, useBankTxns, useInbox } from '../hooks';
+import VoiceAssistant from '../components/VoiceAssistant';
+import MoreScreen from '../screens/common/MoreScreen';
+import { useExpenses } from '../hooks';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { backfillExpenseKeys } from '../services/db';
 
 const Stack = createNativeStackNavigator();
-const Tab = createBottomTabNavigator();
 
 const stackOpts = {
   headerTintColor: colors.primary,
@@ -70,99 +67,40 @@ const stackOpts = {
   contentStyle: { backgroundColor: colors.bg },
 };
 
-// tabs: [name, component, icon]
-const noBadges = () => ({});
+// No bottom tabs: Home has every quick action, and each page has Back + Home in its header
+const pageOpts = {
+  header: (props) => <AppHeader {...props} />,
+  contentStyle: { backgroundColor: colors.bg },
+  animation: 'slide_from_right',
+};
 
-// Live counts shown as red badges on the tabs
-function useAdminBadges() {
-  const { profile } = useAuth();
-  const expenses = useExpenses(profile) || [];
-  const users = useUsers() || [];
-  const bank = useBankTxns(profile) || [];
-  const inbox = useInbox() || [];
-  const pending = expenses.filter((e) => e.status === 'pending').length;
-  const toSettle = expenses.filter((e) => e.status === 'processed').length;
-  const more =
-    toSettle + users.filter((u) => u.status === 'pending').length + bank.filter((t) => t.status === 'pending').length + inbox.length;
-  return { Requests: pending, More: more };
-}
-
-function useSupervisorBadges() {
-  const { profile } = useAuth();
-  const expenses = useExpenses(profile) || [];
-  const todo = expenses.filter((e) => e.supervisorId === profile.id && ['approved', 'processing', 'partial'].includes(e.status)).length;
-  return { Tasks: todo };
-}
-
-function makeTabs(tabs, useBadges = noBadges) {
-  return function RoleTabs({ navigation }) {
-    const badges = useBadges();
-    // leave room for the phone's own navigation buttons / gesture bar
-    const insets = useSafeAreaInsets();
-    const bottom = Math.max(insets.bottom, 8);
-    return (
-      <Tab.Navigator
-        screenOptions={({ route }) => ({
-          tabBarActiveTintColor: colors.primary,
-          tabBarInactiveTintColor: colors.muted,
-          tabBarLabelStyle: { fontSize: 11, fontWeight: '700' },
-          tabBarStyle: { borderTopWidth: 0, paddingTop: 6, height: 58 + bottom, paddingBottom: bottom, backgroundColor: '#fff', elevation: 16, shadowColor: '#0B3D2A', shadowOpacity: 0.1, shadowRadius: 12, shadowOffset: { width: 0, height: -3 } },
-          tabBarIcon: ({ color, size, focused }) => (
-            <View style={{ backgroundColor: focused ? colors.primaryLight : 'transparent', borderRadius: 14, paddingHorizontal: 14, paddingVertical: 3 }}>
-              <Ionicons name={(tabs.find((t) => t[0] === route.name)[2] || '').replace(focused ? '-outline' : '@@', '')} size={size - 2} color={color} />
-            </View>
-          ),
-          headerShadowVisible: false,
-          headerStyle: { backgroundColor: colors.bg },
-          headerTitleAlign: 'left',
-          headerTitleStyle: { color: colors.text, fontWeight: '800', fontSize: 20 },
-          tabBarBadge: badges[route.name] ? badges[route.name] : undefined,
-          headerRight: () => (
-            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-              <VoiceHeaderButton />
-              <TouchableOpacity onPress={() => navigation.navigate('Profile')} style={{ marginRight: 16 }}>
-                <Ionicons name="person-circle-outline" size={28} color={colors.primary} />
-              </TouchableOpacity>
-            </View>
-          ),
-        })}
-      >
-        {tabs.map(([name, comp]) => (
-          <Tab.Screen key={name} name={name} component={comp} />
-        ))}
-      </Tab.Navigator>
-    );
-  };
-}
-
-const AdminTabs = makeTabs([
-  ['Home', HomeScreen, 'home-outline'],
-  ['Requests', AdminRequests, 'document-text-outline'],
-  ['Events', EventsScreen, 'calendar-outline'],
-  ['Money', LoansScreen, 'wallet-outline'],
-  ['Farms', FarmsScreen, 'leaf-outline'],
-  ['More', AdminMore, 'menu-outline'],
-], useAdminBadges);
-
-const SupervisorTabs = makeTabs([
-  ['Home', HomeScreen, 'home-outline'],
-  ['Tasks', SupervisorTasks, 'construct-outline'],
-  ['Events', EventsScreen, 'calendar-outline'],
-  ['Farms', FarmsScreen, 'leaf-outline'],
-  ['Money', LoansScreen, 'wallet-outline'],
-  ['Reports', ReportsScreen, 'pie-chart-outline'],
-], useSupervisorBadges);
-
-const UserTabs = makeTabs([
-  ['Home', HomeScreen, 'home-outline'],
-  ['My Requests', MyRequests, 'list-outline'],
-  ['Events', EventsScreen, 'calendar-outline'],
-  ['Farms', FarmsScreen, 'leaf-outline'],
-  ['Money', LoansScreen, 'wallet-outline'],
-  ['Reports', ReportsScreen, 'pie-chart-outline'],
-]);
-
-const TABS_BY_ROLE = { admin: AdminTabs, supervisor: SupervisorTabs, user: UserTabs };
+// The pages reached from Home, per role: [name, component, title]
+const MAIN_BY_ROLE = {
+  admin: [
+    ['Requests', AdminRequests, 'Requests'],
+    ['Money', LoansScreen, 'Money'],
+    ['Events', EventsScreen, 'Events'],
+    ['Farms', FarmsScreen, 'Farms'],
+    ['Reports', ReportsScreen, 'Reports'],
+    ['More', AdminMore, 'More'],
+  ],
+  supervisor: [
+    ['Tasks', SupervisorTasks, 'Tasks'],
+    ['Money', LoansScreen, 'Money'],
+    ['Events', EventsScreen, 'Events'],
+    ['Farms', FarmsScreen, 'Farms'],
+    ['Reports', ReportsScreen, 'Reports'],
+    ['More', MoreScreen, 'More'],
+  ],
+  user: [
+    ['My Requests', MyRequests, 'My requests'],
+    ['Money', LoansScreen, 'Money'],
+    ['Events', EventsScreen, 'Events'],
+    ['Farms', FarmsScreen, 'Farms'],
+    ['Reports', ReportsScreen, 'Reports'],
+    ['More', MoreScreen, 'More'],
+  ],
+};
 
 // Admin, once per phone: index the expenses saved before the duplicate check existed,
 // so supervisors and users are warned about those too
@@ -213,7 +151,7 @@ export default function RootNavigator() {
   // Logged in but not yet approved by admin (or rejected/disabled)
   if (!profile || profile.status !== 'approved') return <PendingScreen />;
 
-  const Home = TABS_BY_ROLE[profile.role] || UserTabs;
+  const mainPages = MAIN_BY_ROLE[profile.role] || MAIN_BY_ROLE.user;
   return (
     <>
       <SmsAutoSync profile={profile} />
@@ -221,8 +159,11 @@ export default function RootNavigator() {
       <VoiceAssistant profile={profile} />
       <ReminderAlert profile={profile} />
       {profile.role === 'admin' ? <ExpenseKeyBackfill profile={profile} /> : null}
-      <Stack.Navigator screenOptions={stackOpts}>
-      <Stack.Screen name="Main" component={Home} options={{ headerShown: false }} />
+      <Stack.Navigator screenOptions={pageOpts}>
+      <Stack.Screen name="Home" component={HomeScreen} options={{ headerShown: false }} />
+      {mainPages.map(([name, comp, title]) => (
+        <Stack.Screen key={name} name={name} component={comp} options={{ title }} />
+      ))}
       <Stack.Screen name="ExpenseDetail" component={ExpenseDetail} options={{ title: 'Expense Request' }} />
       <Stack.Screen name="Profile" component={ProfileScreen} options={{ title: 'My Profile' }} />
       <Stack.Screen name="FarmDetail" component={FarmDetail} options={{ title: 'Farm' }} />

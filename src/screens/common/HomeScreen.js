@@ -1,14 +1,13 @@
 import React from 'react';
-import { View, Text, TouchableOpacity } from 'react-native';
+import { View, Text, TouchableOpacity, ScrollView } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../context/AuthContext';
-import { useExpenses, useBankTxns, useUsers, useSettlements, useFundTxns, useEvents, useInbox, useReminders } from '../../hooks';
+import { useExpenses, useBankTxns, useUsers, useEvents, useInbox, useReminders, useMoneyEntries, useReceivedFunds } from '../../hooks';
 import { todayISO } from '../../utils/format';
-import { Screen, Loader, Title, useLayout } from '../../components/ui';
-import ExpenseCard from '../../components/ExpenseCard';
+import { Screen, Loader, useLayout } from '../../components/ui';
 import { openAssistant } from '../../services/voice';
-import { fundSummary } from '../../utils/funds';
-import { colors, CATEGORIES } from '../../theme';
+import { colors } from '../../theme';
 import { money, spentAmount, expDate } from '../../utils/format';
 import { goTo } from '../../navigation/navRef';
 
@@ -20,228 +19,206 @@ function greetingEn() {
   return h >= 4 && h < 12 ? 'Good morning' : h >= 12 && h < 17 ? 'Good afternoon' : 'Good evening';
 }
 
-function Hero({ profile }) {
-  const initials = (profile.name || '?')
+const initialsOf = (name) =>
+  (name || '?')
     .split(' ')
     .map((w) => w[0])
     .slice(0, 2)
     .join('')
     .toUpperCase();
+
+// Green block: photo (opens profile), greeting, role, voice
+function Hero({ profile, onProfile }) {
   const today = new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' });
   return (
-    <View style={{ backgroundColor: colors.primary, borderRadius: 28, padding: 20, marginBottom: 16, overflow: 'hidden' }}>
-      <View style={{ position: 'absolute', right: -50, top: -60, width: 200, height: 200, borderRadius: 100, backgroundColor: 'rgba(255,255,255,0.09)' }} />
-      <View style={{ position: 'absolute', right: 60, bottom: -70, width: 150, height: 150, borderRadius: 75, backgroundColor: 'rgba(255,255,255,0.06)' }} />
-      <View style={{ position: 'absolute', left: -30, bottom: -40, width: 90, height: 90, borderRadius: 45, backgroundColor: 'rgba(255,179,0,0.18)' }} />
+    <View style={{ backgroundColor: colors.primary, borderRadius: 24, padding: 20, marginBottom: 24, overflow: 'hidden', shadowColor: colors.primary, shadowOpacity: 0.25, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 6 }}>
+      <View style={{ position: 'absolute', right: -50, top: -60, width: 180, height: 180, borderRadius: 90, backgroundColor: 'rgba(255,255,255,0.07)' }} />
       <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+        <TouchableOpacity
+          onPress={onProfile}
+          accessibilityLabel="Open my profile"
+          activeOpacity={0.8}
+          style={{ width: 54, height: 54, borderRadius: 27, backgroundColor: 'rgba(255,255,255,0.18)', borderWidth: 2, borderColor: 'rgba(255,255,255,0.45)', alignItems: 'center', justifyContent: 'center', marginRight: 14 }}
+        >
+          <Text style={{ color: '#fff', fontWeight: '800', fontSize: 18 }}>{initialsOf(profile.name)}</Text>
+        </TouchableOpacity>
         <View style={{ flex: 1 }}>
-          <Text style={{ color: 'rgba(255,255,255,0.8)', fontSize: 13 }}>{today}</Text>
-          <Text style={{ color: '#fff', fontSize: 24, fontWeight: '800', marginTop: 4 }}>{greetingEn()},</Text>
-          <Text style={{ color: '#fff', fontSize: 24, fontWeight: '800' }} numberOfLines={1}>
-            {(profile.name || '').split(' ')[0]} 👋
+          <Text style={{ color: '#D6F0E4', fontSize: 13 }}>{today}</Text>
+          <Text style={{ color: '#fff', fontSize: 22, fontWeight: '800', marginTop: 2 }} numberOfLines={2}>
+            {greetingEn()}, {(profile.name || '').split(' ')[0]}
           </Text>
-        </View>
-        <View style={{ width: 56, height: 56, borderRadius: 28, backgroundColor: 'rgba(255,255,255,0.2)', alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: 'rgba(255,255,255,0.5)' }}>
-          <Text style={{ color: '#fff', fontWeight: '800', fontSize: 18 }}>{initials}</Text>
         </View>
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 16 }}>
-        <View style={{ backgroundColor: 'rgba(255,255,255,0.18)', borderRadius: 12, paddingHorizontal: 10, paddingVertical: 5, marginRight: 8 }}>
-          <Text style={{ color: '#fff', fontWeight: '700', fontSize: 12 }}>{ROLE[profile.role] || profile.role}</Text>
-        </View>
+        <TouchableOpacity onPress={onProfile} activeOpacity={0.8} style={{ backgroundColor: 'rgba(255,255,255,0.16)', borderRadius: 12, paddingHorizontal: 10, paddingVertical: 6 }}>
+          <Text style={{ color: '#fff', fontWeight: '600', fontSize: 12 }}>{ROLE[profile.role] || profile.role} · tap photo for profile</Text>
+        </TouchableOpacity>
         <View style={{ flex: 1 }} />
-        <TouchableOpacity onPress={openAssistant} activeOpacity={0.85} style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderRadius: 22, paddingHorizontal: 14, paddingVertical: 9 }}>
-          <Ionicons name="mic" size={18} color={colors.primary} style={{ marginRight: 6 }} />
-          <Text style={{ color: colors.primary, fontWeight: '800' }}>Voice assistant</Text>
+        <TouchableOpacity onPress={openAssistant} activeOpacity={0.85} style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderRadius: 18, paddingHorizontal: 14, paddingVertical: 8 }}>
+          <Ionicons name="mic" size={16} color={colors.primary} style={{ marginRight: 6 }} />
+          <Text style={{ color: colors.primary, fontWeight: '700', fontSize: 14 }}>Voice</Text>
         </TouchableOpacity>
       </View>
     </View>
   );
 }
 
-// Colourful "needs your attention" card
-function Attention({ icon, color, value, label, onPress }) {
+// Small sliding figure card (Spent, Earned, Shares, Gold)
+function Stat({ icon, color, bg, ink, label, value, sub, onPress }) {
   return (
-    <TouchableOpacity onPress={onPress} activeOpacity={0.85} style={{ flex: 1, minWidth: 150, margin: 5, backgroundColor: '#fff', borderRadius: 20, padding: 14, borderWidth: 1, borderColor: color + '33', overflow: 'hidden', shadowColor: color, shadowOpacity: 0.12, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 3 }}>
-      <View style={{ position: 'absolute', right: -14, top: -14, width: 60, height: 60, borderRadius: 30, backgroundColor: color + '18' }} />
-      <View style={{ width: 38, height: 38, borderRadius: 12, backgroundColor: color, alignItems: 'center', justifyContent: 'center', marginBottom: 10 }}>
-        <Ionicons name={icon} size={20} color="#fff" />
+    <TouchableOpacity onPress={onPress} activeOpacity={0.85} style={{ width: 118, backgroundColor: bg, borderRadius: 18, padding: 12, marginRight: 8 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
+        <View style={{ width: 24, height: 24, borderRadius: 8, backgroundColor: color, alignItems: 'center', justifyContent: 'center', marginRight: 7 }}>
+          <Ionicons name={icon} size={13} color="#fff" />
+        </View>
+        <Text style={{ color: ink, fontWeight: '700', fontSize: 12 }}>{label}</Text>
       </View>
-      <Text style={{ fontSize: 22, fontWeight: '800', color }}>{value}</Text>
-      <Text style={{ color: colors.muted, fontSize: 13, marginTop: 2 }} numberOfLines={2}>
-        {label}
+      <Text style={{ color: colors.text, fontWeight: '800', fontSize: 16 }} numberOfLines={1} adjustsFontSizeToFit>
+        {value}
+      </Text>
+      <Text style={{ color: ink, fontWeight: '600', fontSize: 10, marginTop: 2 }} numberOfLines={1}>
+        {sub}
       </Text>
     </TouchableOpacity>
   );
 }
 
-function Action({ icon, color, label, onPress, width }) {
+function Action({ icon, color, label, badge, onPress, width }) {
   return (
-    <TouchableOpacity onPress={onPress} activeOpacity={0.8} style={{ width, alignItems: 'center', marginBottom: 16 }}>
-      <View style={{ width: 58, height: 58, borderRadius: 20, backgroundColor: color + '1A', alignItems: 'center', justifyContent: 'center', marginBottom: 6, borderWidth: 1, borderColor: color + '33' }}>
+    <TouchableOpacity onPress={onPress} activeOpacity={0.8} style={{ width, alignItems: 'center', marginBottom: 22 }}>
+      <View style={{ width: 60, height: 60, borderRadius: 20, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', marginBottom: 8, shadowColor: '#0B3D2A', shadowOpacity: 0.09, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 3 }}>
         <Ionicons name={icon} size={26} color={color} />
+        {badge ? (
+          <View style={{ position: 'absolute', top: -5, right: -5, minWidth: 21, height: 21, paddingHorizontal: 5, borderRadius: 11, backgroundColor: colors.danger, borderWidth: 2, borderColor: colors.bg, alignItems: 'center', justifyContent: 'center' }}>
+            <Text style={{ color: '#fff', fontSize: 11, fontWeight: '800' }}>{badge > 99 ? '99+' : badge}</Text>
+          </View>
+        ) : null}
       </View>
-      <Text style={{ color: colors.text, fontSize: 12, fontWeight: '600', textAlign: 'center' }} numberOfLines={2}>
+      <Text style={{ color: '#3A4440', fontSize: 12, fontWeight: '600', textAlign: 'center' }} numberOfLines={1}>
         {label}
       </Text>
     </TouchableOpacity>
   );
 }
 
-// Landing page after login: greeting, what needs attention, quick actions, this month, recent
+const pct = (now, before) => (before > 0 ? Math.round(((now - before) / before) * 100) : null);
+const sign = (n) => (n == null ? '' : `${n >= 0 ? '+' : ''}${n}% vs last month`);
+const ym = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+
+// Landing page: green greeting, this month's figures (swipe), quick actions. No bottom bar.
 export default function HomeScreen({ navigation }) {
   const { profile } = useAuth();
+  const insets = useSafeAreaInsets();
   const { width, isTablet } = useLayout();
   const isAdmin = profile.role === 'admin';
   const isSup = profile.role === 'supervisor';
+  const canShare = isAdmin || isSup;
   const expenses = useExpenses(profile);
   const bankTxns = useBankTxns(profile);
   const users = useUsers(isAdmin);
-  const settlements = useSettlements(profile);
-  const fundTxns = useFundTxns(profile);
   const events = useEvents(profile);
   const inbox = useInbox(isAdmin);
   const reminders = useReminders(profile);
+  const gold = useMoneyEntries(profile, 'gold') || [];
+  const share = useMoneyEntries(profile, canShare ? 'share' : null) || [];
+  const pocket = useMoneyEntries(profile, isAdmin ? null : 'personal') || [];
+  const received = useReceivedFunds(isAdmin ? profile : null) || [];
   if (!expenses) return <Loader />;
 
   const go = (name, params) => goTo(navigation, name, params);
   const mine = (e) => e.requestedBy === profile.id || e.raisedBy === profile.id;
   const sum = (l, f = (e) => Number(e.amount || 0)) => l.reduce((t, e) => t + f(e), 0);
 
-  // ---------- needs attention ----------
-  const att = [];
-  if (isAdmin) {
-    const pend = expenses.filter((e) => e.status === 'pending');
-    att.push({ icon: 'document-text', color: '#F57C00', value: pend.length, label: `to approve · ${money(sum(pend))}`, go: 'Requests' });
-    const bank = (bankTxns || []).filter((t) => t.status === 'pending').length;
-    if (bank) att.push({ icon: 'card', color: '#2D6CDF', value: bank, label: 'bank SMS to review', go: 'Bank' });
-    const settle = expenses.filter((e) => e.status === 'processed');
-    if (settle.length) att.push({ icon: 'swap-horizontal', color: '#0E8C8C', value: money(sum(settle, spentAmount)), label: 'to settle with supervisors', go: 'Settlements' });
-    const accounts = (users || []).filter((u) => u.status === 'pending').length;
-    if (accounts) att.push({ icon: 'person-add', color: '#7B4DD6', value: accounts, label: 'new accounts to approve', go: 'Users' });
-    if ((inbox || []).length) att.push({ icon: 'logo-whatsapp', color: '#25D366', value: inbox.length, label: 'WhatsApp bills to match', go: 'WhatsAppInbox' });
-  } else {
-    if (isSup) {
-      const tasks = expenses.filter((e) => e.supervisorId === profile.id && ['approved', 'processing', 'partial'].includes(e.status));
-      att.push({ icon: 'construct', color: '#7B4DD6', value: tasks.length, label: 'approved expenses to pay', go: 'Tasks' });
-      const owed = expenses.filter((e) => e.supervisorId === profile.id && e.status === 'processed');
-      if (owed.length) att.push({ icon: 'cash', color: '#0E8C8C', value: money(sum(owed, spentAmount)), label: 'to receive from admin', go: 'Settlements' });
-      const confirm = (settlements || []).filter((s) => s.supervisorId === profile.id && s.status === 'pending');
-      if (confirm.length) att.push({ icon: 'checkmark-done', color: '#1B7F5A', value: confirm.length, label: 'settlements to confirm', go: 'Settlements' });
-      const f = fundSummary(profile.id, fundTxns || [], expenses);
-      if (f.given > 0) att.push({ icon: 'wallet', color: '#C9A227', value: money(f.balance), label: 'advance balance', go: 'Settlements' });
-    }
-    const pend = expenses.filter((e) => mine(e) && e.status === 'pending');
-    att.push({ icon: 'time', color: '#F57C00', value: pend.length, label: 'my requests waiting', go: isSup ? 'Tasks' : 'My Requests' });
-    const info = expenses.filter((e) => mine(e) && e.status === 'info_requested').length;
-    if (info) att.push({ icon: 'help-circle', color: '#E53935', value: info, label: 'need more information', go: isSup ? 'Tasks' : 'My Requests' });
-  }
-
-  const dueRem = (reminders || []).filter((r) => r.forUid === profile.id && r.status !== 'done' && r.date <= todayISO()).length;
-  if (dueRem) att.unshift({ icon: 'alarm', color: '#5E35B1', value: dueRem, label: `reminder${dueRem === 1 ? '' : 's'} due`, go: 'Reminders' });
-
-  // ---------- quick actions ----------
-  const actions = [
-    { icon: 'add-circle', color: colors.primary, label: isAdmin ? 'Add expense' : 'New request', go: 'NewRequest' },
-    ...(isAdmin ? [{ icon: 'document-text', color: '#F57C00', label: 'Requests', go: 'Requests' }] : [{ icon: 'list', color: '#F57C00', label: isSup ? 'Tasks' : 'My requests', go: isSup ? 'Tasks' : 'My Requests' }]),
-    { icon: 'calendar', color: '#7B4DD6', label: 'Events', go: 'Events' },
-    { icon: 'wallet', color: '#C2185B', label: 'Money', go: 'Money' },
-    { icon: 'leaf', color: '#1B7F5A', label: 'Farms', go: 'Farms' },
-    ...(isAdmin ? [{ icon: 'analytics', color: '#2D6CDF', label: 'Insights', go: 'Dashboard' }] : [{ icon: 'pie-chart', color: '#2D6CDF', label: 'Reports', go: 'Reports' }]),
-    ...(isAdmin || isSup ? [{ icon: 'swap-horizontal', color: '#0E8C8C', label: 'Settlements', go: 'Settlements' }] : []),
-    { icon: 'alarm', color: '#5E35B1', label: 'Reminders', go: 'Reminders' },
-    { icon: 'card', color: '#00897B', label: 'Bank SMS', go: 'Bank' },
-  ];
-  const cols = isTablet ? 8 : 4;
-  const inner = Math.min(width, 1200) - 32 - (isTablet ? 56 : 0);
-  const tileW = inner / cols;
-
   // ---------- this month ----------
   const now = new Date();
-  const monthList = expenses.filter((e) => COUNTED.includes(e.status) && (isAdmin || mine(e) || e.supervisorId === profile.id)).filter((e) => {
-    const d = expDate(e);
-    return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
-  });
-  const monthTotal = sum(monthList, spentAmount);
-  const byCat = CATEGORIES.map((c) => ({ ...c, value: sum(monthList.filter((e) => e.category === c.key), spentAmount) }))
-    .filter((c) => c.value > 0)
-    .sort((a, b) => b.value - a.value)
-    .slice(0, 4);
-  const activeEvents = (events || []).filter((e) => e.status === 'active');
+  const thisM = ym(now);
+  const lastM = ym(new Date(now.getFullYear(), now.getMonth() - 1, 1));
+  const counted = expenses.filter((e) => COUNTED.includes(e.status) && (isAdmin || mine(e) || e.supervisorId === profile.id));
+  const inMonth = (m) => counted.filter((e) => ym(expDate(e)) === m);
+  const spent = sum(inMonth(thisM), spentAmount);
+  const spentBefore = sum(inMonth(lastM), spentAmount);
+  const monthCount = inMonth(thisM).length;
 
-  const recent = [...expenses].filter((e) => isAdmin || mine(e) || e.supervisorId === profile.id).slice(0, 3);
+  const stats = [
+    { key: 'spent', icon: 'stats-chart', color: '#E5533D', bg: '#FFF1EE', ink: '#A8321F', label: 'Spent', value: money(spent), sub: sign(pct(spent, spentBefore)) || `${monthCount} expense${monthCount === 1 ? '' : 's'}`, go: () => go(isAdmin ? 'Dashboard' : 'Reports') },
+  ];
+  if (isAdmin) {
+    const recIn = (m) => sum(received.filter((r) => (r.date || '').startsWith(m)));
+    const earned = recIn(thisM);
+    stats.push({ key: 'earned', icon: 'wallet', color: '#1B7F5A', bg: '#E9F7EF', ink: '#14603F', label: 'Earned', value: money(earned), sub: sign(pct(earned, recIn(lastM))) || 'received this month', go: () => go('Money', { section: 'received' }) });
+  } else if (isSup) {
+    const owed = sum(expenses.filter((e) => e.supervisorId === profile.id && e.status === 'processed'), spentAmount);
+    stats.push({ key: 'owed', icon: 'cash', color: '#1B7F5A', bg: '#E9F7EF', ink: '#14603F', label: 'To receive', value: money(owed), sub: 'from admin', go: () => go('Settlements') });
+  } else {
+    const p = sum(pocket.filter((e) => (e.date || '').startsWith(thisM)));
+    stats.push({ key: 'pocket', icon: 'person', color: '#AB47BC', bg: '#F6ECF8', ink: '#7B1FA2', label: 'Pocket money', value: money(p), sub: 'this month', go: () => go('Money', { section: 'personal' }) });
+  }
+  if (canShare) {
+    const net = sum(share.filter((e) => e.direction === 'out')) - sum(share.filter((e) => e.direction === 'in'));
+    const names = new Set(share.map((e) => e.shareName || e.symbol).filter(Boolean)).size;
+    stats.push({ key: 'shares', icon: 'trending-up', color: '#5E35B1', bg: '#F2EEFC', ink: '#4527A0', label: 'Shares', value: money(net), sub: names ? `${names} share${names === 1 ? '' : 's'} · invested` : 'net invested', go: () => go('Money', { section: 'share' }) });
+  }
+  const grams = Math.round(gold.reduce((t, e) => t + Number(e.grams || 0), 0) * 1000) / 1000;
+  stats.push({ key: 'gold', icon: 'diamond', color: '#A8841A', bg: '#FDF6E3', ink: '#7A5E0C', label: 'Gold', value: `${grams} g`, sub: `${money(sum(gold))} paid`, go: () => go('Money', { section: 'gold' }) });
+
+  // ---------- badges ----------
+  const dueRem = (reminders || []).filter((r) => r.forUid === profile.id && r.status !== 'done' && r.date <= todayISO()).length;
+  const pending = expenses.filter((e) => e.status === 'pending').length;
+  const toSettle = expenses.filter((e) => e.status === 'processed').length;
+  const bankPending = (bankTxns || []).filter((t) => t.status === 'pending').length;
+  const newUsers = (users || []).filter((u) => u.status === 'pending').length;
+  const supTasks = expenses.filter((e) => e.supervisorId === profile.id && ['approved', 'processing', 'partial'].includes(e.status)).length;
+  const myInfo = expenses.filter((e) => mine(e) && e.status === 'info_requested').length;
+  const supOwed = expenses.filter((e) => e.supervisorId === profile.id && e.status === 'processed').length;
+  const activeEvents = (events || []).filter((e) => e.status === 'active').length;
+
+  // ---------- quick actions (8, the last is More) ----------
+  const actions = [
+    { icon: 'add', color: colors.primary, label: 'New expense', go: 'NewRequest' },
+    isAdmin
+      ? { icon: 'list', color: '#E8710A', label: 'Requests', go: 'Requests', badge: pending }
+      : isSup
+      ? { icon: 'construct-outline', color: '#E8710A', label: 'Tasks', go: 'Tasks', badge: supTasks }
+      : { icon: 'list', color: '#E8710A', label: 'My requests', go: 'My Requests', badge: myInfo },
+    { icon: 'calendar-outline', color: '#7B4DD6', label: 'Events', go: 'Events', badge: 0, dot: activeEvents },
+    { icon: 'wallet-outline', color: '#C2185B', label: 'Money', go: 'Money' },
+    { icon: 'leaf-outline', color: '#2E7D32', label: 'Farms', go: 'Farms' },
+    { icon: 'alarm-outline', color: '#5E35B1', label: 'Reminders', go: 'Reminders', badge: dueRem },
+    isAdmin
+      ? { icon: 'swap-horizontal', color: '#0E7C7B', label: 'Settlements', go: 'Settlements', badge: toSettle }
+      : isSup
+      ? { icon: 'swap-horizontal', color: '#0E7C7B', label: 'Settlements', go: 'Settlements', badge: supOwed }
+      : { icon: 'pie-chart-outline', color: '#2D6CDF', label: 'Reports', go: 'Reports' },
+    { icon: 'grid-outline', color: '#3C4A43', label: 'More', go: 'More', badge: isAdmin ? bankPending + newUsers + (inbox || []).length : bankPending },
+  ];
+  const cols = isTablet ? 8 : 4;
+  const inner = Math.min(width, 1200) - 40 - (isTablet ? 56 : 0);
+  const tileW = inner / cols;
 
   return (
-    <Screen>
-      <Hero profile={profile} />
+    <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: insets.top }}>
+      <Screen>
+        <View style={{ paddingTop: 8, paddingHorizontal: 4 }}>
+          <Hero profile={profile} onProfile={() => go('Profile')} />
 
-      <Title style={{ marginTop: 0 }}>Needs your attention</Title>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -5, marginBottom: 10 }}>
-        {att.map((a) => (
-          <Attention key={a.label} {...a} onPress={() => go(a.go)} />
-        ))}
-      </View>
-
-      <View style={{ backgroundColor: '#fff', borderRadius: 24, paddingTop: 18, paddingHorizontal: 4, marginBottom: 14, borderWidth: 1, borderColor: '#E6EEEA' }}>
-        <Text style={{ fontSize: 16, fontWeight: '800', color: colors.text, marginLeft: 14, marginBottom: 14 }}>Quick actions</Text>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
-          {actions.map((a) => (
-            <Action key={a.label} {...a} width={tileW - 2} onPress={() => go(a.go)} />
-          ))}
-        </View>
-      </View>
-
-      <TouchableOpacity activeOpacity={0.85} onPress={() => go(isAdmin ? 'Dashboard' : 'Reports')} style={{ backgroundColor: '#1E2A24', borderRadius: 24, padding: 18, marginBottom: 14, overflow: 'hidden' }}>
-        <View style={{ position: 'absolute', right: -30, top: -30, width: 120, height: 120, borderRadius: 60, backgroundColor: 'rgba(255,179,0,0.16)' }} />
-        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-          <View style={{ flex: 1 }}>
-            <Text style={{ color: 'rgba(255,255,255,0.7)', fontWeight: '600' }}>{isAdmin ? 'Spent this month' : 'My spending this month'}</Text>
-            <Text style={{ color: '#fff', fontSize: 28, fontWeight: '800', marginTop: 2 }}>{money(monthTotal)}</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: 12 }}>
+            <Text style={{ fontSize: 16, fontWeight: '800', color: colors.text }}>This month</Text>
+            {stats.length > 3 ? <Text style={{ fontSize: 12, color: colors.muted }}>Swipe for more</Text> : null}
           </View>
-          <Ionicons name="chevron-forward" size={22} color={colors.accent} />
-        </View>
-        {byCat.length ? (
-          <View style={{ marginTop: 12 }}>
-            {byCat.map((c) => (
-              <View key={c.key} style={{ marginBottom: 8 }}>
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 }}>
-                  <Text style={{ color: '#fff', fontSize: 13 }}>{c.label}</Text>
-                  <Text style={{ color: 'rgba(255,255,255,0.8)', fontSize: 13 }}>{money(c.value)}</Text>
-                </View>
-                <View style={{ height: 6, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.12)' }}>
-                  <View style={{ height: 6, borderRadius: 3, width: `${Math.max(3, (c.value / (monthTotal || 1)) * 100)}%`, backgroundColor: c.color }} />
-                </View>
-              </View>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20 }} contentContainerStyle={{ paddingHorizontal: 20 }}>
+            {stats.map((x) => (
+              <Stat key={x.key} {...x} onPress={x.go} />
+            ))}
+          </ScrollView>
+
+          <Text style={{ fontSize: 16, fontWeight: '800', color: colors.text, marginTop: 28, marginBottom: 16 }}>Quick actions</Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+            {actions.map((a) => (
+              <Action key={a.label} {...a} width={tileW} onPress={() => go(a.go)} />
             ))}
           </View>
-        ) : (
-          <Text style={{ color: 'rgba(255,255,255,0.6)', marginTop: 8 }}>Nothing spent yet this month.</Text>
-        )}
-      </TouchableOpacity>
-
-      {activeEvents.length ? (
-        <TouchableOpacity activeOpacity={0.85} onPress={() => go('Events')} style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#F3E5F5', borderRadius: 20, padding: 14, marginBottom: 14 }}>
-          <View style={{ width: 42, height: 42, borderRadius: 14, backgroundColor: '#7B4DD6', alignItems: 'center', justifyContent: 'center', marginRight: 12 }}>
-            <Ionicons name="sparkles" size={20} color="#fff" />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={{ fontWeight: '800', color: '#4A148C' }}>{activeEvents.length} active event{activeEvents.length === 1 ? '' : 's'}</Text>
-            <Text style={{ color: '#6A1B9A', fontSize: 13 }} numberOfLines={1}>
-              {activeEvents.map((e) => e.name).join(' · ')}
-            </Text>
-          </View>
-          <Ionicons name="chevron-forward" size={20} color="#7B4DD6" />
-        </TouchableOpacity>
-      ) : null}
-
-      {recent.length ? (
-        <>
-          <Title>Recent</Title>
-          {recent.map((e) => (
-            <ExpenseCard key={e.id} expense={e} showRequester={isAdmin} onPress={() => go('ExpenseDetail', { id: e.id })} />
-          ))}
-        </>
-      ) : null}
-    </Screen>
+        </View>
+      </Screen>
+    </View>
   );
 }

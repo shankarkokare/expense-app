@@ -2,7 +2,7 @@ export const colors = {
   primary: '#1B7F5A',
   primaryDark: '#14603F',
   primaryLight: '#E3F2EC',
-  bg: '#F1F5F3',
+  bg: '#F6F8F7',
   accent: '#FFB300', // highlights on the home page
   card: '#FFFFFF',
   text: '#1A1F1C',

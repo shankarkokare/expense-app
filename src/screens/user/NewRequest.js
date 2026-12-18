@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
-import { View, Text, Alert } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { View, Text, Alert, TouchableOpacity, BackHandler, PanResponder } from 'react-native';
+import SlideButton, { StepCircles } from '../../components/SlideButton';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../context/AuthContext';
 import { useVendors, useExpenses, useEvents, useUsers, useCrops } from '../../hooks';
@@ -8,7 +9,7 @@ import { BillPicker, BillGallery } from '../../components/Bills';
 import ExpenseTypeFields, { useTypeLists, itemConfig, typeFieldsError, clearTypeFields } from '../../components/ExpenseTypeFields';
 import LineItems from '../../components/LineItems';
 import { blankSection, blankLine, computeTotal, sectionsError, flattenItems, uniqueCrops, autoTitle } from '../../utils/lineItems';
-import { Screen, Section, Input, Button, Chips, Label, styles as ui } from '../../components/ui';
+import { Screen, Input, Chips, styles as ui } from '../../components/ui';
 import Select from '../../components/Select';
 import DateField from '../../components/DateField';
 import CategoryTiles from '../../components/CategoryTiles';
@@ -41,6 +42,8 @@ export default function NewRequest({ navigation, route }) {
   const [bills, setBills] = useState([]); // local files, uploaded on submit
   const [progress, setProgress] = useState('');
   const set = (k) => (v) => setF((s) => ({ ...s, [k]: v }));
+  const [step, setStep] = useState(1);
+  const [reached, setReached] = useState(1);
 
   // Events this person can add expenses to (admin: all active; others: granted & active)
   const openEvents = (events || []).filter((e) => e.status === 'active');
@@ -88,6 +91,13 @@ export default function NewRequest({ navigation, route }) {
   const childNames = [...new Set((myExpenses || []).map((e) => e.childName).filter(Boolean))].slice(0, 8);
 
   const submit = async () => {
+    for (let k = 1; k <= 4; k++) {
+      const err = stepError(k);
+      if (err) {
+        setStep(k);
+        return Alert.alert(err[0], err[1]);
+      }
+    }
     if (f.category === 'event' && !event) return Alert.alert('Event', 'Choose the event.');
     const typeErr = typeFieldsError(f, typeLists);
     if (typeErr) return Alert.alert('Missing detail', typeErr);
@@ -129,6 +139,8 @@ export default function NewRequest({ navigation, route }) {
       }
       setF(blank(isAdmin ? 'personal' : fixedEventId ? 'event' : fixedCropId ? 'farm' : 'home', fixedCrop || null));
       setBills([]);
+      setStep(1);
+      setReached(1);
       const okMsg = isAdmin
         ? how === 'paid'
           ? 'Expense added.'
@@ -136,7 +148,7 @@ export default function NewRequest({ navigation, route }) {
         : 'Your request has been sent to the admin for approval.';
       Alert.alert('Submitted', failed ? `${okMsg} But ${failed} bill(s) failed to upload. Open the expense to try again.` : okMsg);
       if (navigation.canGoBack()) navigation.goBack();
-      else navigation.navigate('Main', { screen: 'Home' });
+      else navigation.navigate('Home');
     } catch (e) {
       Alert.alert(isDuplicateError(e) ? 'Expense already exists' : 'Error', e.message);
     } finally {
@@ -150,163 +162,300 @@ export default function NewRequest({ navigation, route }) {
     .filter((v) => v.active && (f.category === 'event' || (v.categories || []).includes(f.category)))
     .map((v) => ({ key: v.id, label: v.name, sub: [v.contactPerson, v.phone].filter(Boolean).join(' · '), icon: 'storefront-outline' }));
 
-  return (
-    <Screen
-      narrow
-      footer={
-        <View style={[ui.row, { justifyContent: 'space-between' }]}>
-          <View>
-            <Text style={{ color: colors.muted, fontSize: 12 }}>Total</Text>
-            <Text style={{ fontSize: 22, fontWeight: '800', color: colors.text }}>{!total && (cfg.mode === 'pumps' || cfg.mode === 'text') ? 'As per bill' : money(total)}</Text>
-          </View>
-          <Button
-            title={busy && progress ? progress : isAdmin ? 'Add Personal Expense' : 'Submit'}
-            icon="send"
-            onPress={submit}
-            loading={busy && !progress}
-            disabled={busy}
-            style={{ minWidth: 150 }}
-          />
-        </View>
+  // ---------- step by step ----------
+  const STEPS = [
+    { key: 'cat', label: 'Category', icon: 'apps' },
+    { key: 'amt', label: 'Amount', icon: 'calculator' },
+    { key: 'det', label: 'Details', icon: 'create' },
+    { key: 'bill', label: isAdmin ? 'Bill & pay' : 'Bill', icon: 'camera' },
+    { key: 'rev', label: 'Review', icon: 'checkmark-done' },
+  ];
+  // why a step can't be left yet (null = fine)
+  const stepError = (n, st = f) => {
+    if (n === 1) {
+      if (st.category === 'event' && !(fixedEvent || st.event)) return ['Event', 'Choose the event.'];
+      const t = typeFieldsError(st, typeLists);
+      return t ? ['Missing detail', t] : null;
+    }
+    if (n === 2) {
+      const l = sectionsError(st.sections, { itemWord, mode, manualTotal: st.manualTotal });
+      return l ? ['Missing detail', l] : null;
+    }
+    if (n === 3) return /^\d{4}-\d{2}-\d{2}$/.test(st.expenseDate) ? null : ['Invalid date', 'Choose the expense date.'];
+    if (n === 4) return isAdmin && how === 'assign' && !supId ? ['Supervisor', 'Choose a supervisor to process this expense.'] : null;
+    return null;
+  };
+  const goStep = (n) => {
+    if (n < 1 || n > STEPS.length) return;
+    if (n > step) {
+      for (let k = step; k < n; k++) {
+        const err = stepError(k);
+        if (err) {
+          setStep(k);
+          return Alert.alert(err[0], err[1]);
+        }
       }
-    >
-      {fixedEvent ? (
-        <View style={[ui.row, { backgroundColor: colors.primaryLight, padding: 12, borderRadius: 12, marginBottom: 12 }]}>
-          <Ionicons name={typeIcon(fixedEvent)} size={18} color={colors.primaryDark} style={{ marginRight: 8 }} />
-          <Text style={{ color: colors.primaryDark, fontWeight: '700' }}>Event: {fixedEvent.name}</Text>
-        </View>
-      ) : null}
-      {fixedCrop ? (
-        <View style={[ui.row, { backgroundColor: colors.primaryLight, padding: 12, borderRadius: 12, marginBottom: 12 }]}>
-          <Ionicons name="leaf" size={18} color={colors.primaryDark} style={{ marginRight: 8 }} />
-          <Text style={{ color: colors.primaryDark, fontWeight: '700', flex: 1 }}>
-            Crop: {fixedCrop.cropName} · {fixedCrop.farmName} ({fixedCrop.farmCode})
-          </Text>
-        </View>
-      ) : null}
+    }
+    setStep(n);
+    setReached((r) => Math.max(r, n));
+  };
+  // Tapping a tile moves on by itself when nothing else is needed on step 1
+  const pickCategory = (c) => {
+    changeCategory(c);
+    const next = { ...f, ...clearTypeFields, category: c, event: c === 'event' || c === 'personal' ? f.event : null };
+    const needsMore = c === 'event' || (c === 'personal' && !fixedEvent && openEvents.length) || typeFieldsError(next, typeLists);
+    if (!needsMore) setTimeout(() => goStep(2), 180);
+  };
 
-      {/* summary of what is being raised */}
-      <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: catOf(f.category).color, borderRadius: 22, padding: 16, marginBottom: 14, overflow: 'hidden' }}>
-        <View style={{ position: 'absolute', right: -26, top: -30, width: 110, height: 110, borderRadius: 55, backgroundColor: 'rgba(255,255,255,0.14)' }} />
-        <View style={{ width: 46, height: 46, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.22)', alignItems: 'center', justifyContent: 'center', marginRight: 12 }}>
-          <Ionicons name={catOf(f.category).icon} size={24} color="#fff" />
-        </View>
-        <View style={{ flex: 1 }}>
-          <Text style={{ color: 'rgba(255,255,255,0.85)', fontSize: 12, fontWeight: '600' }}>{isAdmin ? 'New expense' : 'New request'}</Text>
-          <Text style={{ color: '#fff', fontSize: 18, fontWeight: '800' }} numberOfLines={1}>
-            {catOf(f.category).label}
-            {f.subTypeLabel ? ` · ${f.subTypeLabel}` : ''}
-          </Text>
-        </View>
-        <Text style={{ color: '#fff', fontSize: 20, fontWeight: '800' }}>{total > 0 ? money(total) : ''}</Text>
+  // Phone back button: one step back first
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (step > 1) {
+        setStep(step - 1);
+        return true;
+      }
+      return false;
+    });
+    return () => sub.remove();
+  }, [step]);
+
+  // Swipe the page left / right to move between steps
+  const stepRef = useRef(goStep);
+  stepRef.current = { goStep, step };
+  const swipe = useRef(
+    PanResponder.create({
+      onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 30 && Math.abs(g.dx) > Math.abs(g.dy) * 2.2,
+      onPanResponderRelease: (_, g) => {
+        const { goStep: gs, step: cur } = stepRef.current;
+        if (g.dx < -60 && g.vx < -0.25) gs(cur + 1);
+        else if (g.dx > 60 && g.vx > 0.25) gs(cur - 1);
+      },
+    })
+  ).current;
+
+  const cat = catOf(f.category);
+  const items = flattenItems(f.sections, mode);
+  const totalText = !total && (cfg.mode === 'pumps' || cfg.mode === 'text') ? 'As per bill' : money(total);
+  const forName = isSup && forUserId !== '__me' ? (normalUsers.find((u) => u.id === forUserId) || {}).name : 'Myself';
+  const HEAD = ['What is it for?', cfg.title || 'How much?', 'A few details', isAdmin ? 'Bill & payment' : 'Bill or quotation', 'Check and submit'];
+
+  const catPill = (
+    <View style={[ui.row, { alignSelf: 'flex-start', backgroundColor: cat.color + '18', borderRadius: 14, paddingHorizontal: 10, paddingVertical: 5, marginBottom: 14 }]}>
+      <Ionicons name={cat.icon} size={14} color={cat.color} style={{ marginRight: 6 }} />
+      <Text style={{ color: cat.color, fontWeight: '700', fontSize: 12 }} numberOfLines={1}>
+        {cat.label}
+        {f.subTypeLabel ? ` · ${f.subTypeLabel}` : ''}
+        {event ? ` · ${event.name}` : ''}
+        {total > 0 && step > 2 ? ` · ${money(total)}` : ''}
+      </Text>
+    </View>
+  );
+
+  const ReviewLine = ({ label, value, sub, n, last }) => (
+    <TouchableOpacity onPress={() => goStep(n)} activeOpacity={0.7} style={[ui.row, { paddingVertical: 11, borderBottomWidth: last ? 0 : 1, borderBottomColor: '#EEF1EF', alignItems: 'flex-start' }]}>
+      <Text style={{ color: colors.muted, fontSize: 13, width: 80 }}>{label}</Text>
+      <View style={{ flex: 1, alignItems: 'flex-end' }}>
+        <Text style={{ color: colors.text, fontWeight: '600', fontSize: 14, textAlign: 'right' }}>{value}</Text>
+        {sub ? <Text style={{ color: colors.muted, fontSize: 12, textAlign: 'right' }}>{sub}</Text> : null}
       </View>
+    </TouchableOpacity>
+  );
 
-      <Section step="1" icon="apps" title="What is it for?" color={catOf(f.category).color}>
-        {isSup && normalUsers.length ? (
-          <Select
-            label="Request for"
-            value={forUserId}
-            options={[{ key: '__me', label: 'Myself', icon: 'person-circle-outline' }, ...normalUsers.map((u) => ({ key: u.id, label: u.name, icon: 'person-outline', sub: 'Raise on their behalf' }))]}
-            onChange={setForUserId}
-          />
-        ) : null}
-        <Label>Expense type</Label>
-        <CategoryTiles
-          options={
-            isAdmin
-              ? CATEGORIES.filter((c) => c.key === 'personal') // admin raises only personal expenses
-              : fixedEvent
-              ? CATEGORIES.filter((c) => c.key === 'event')
-              : fixedCrop
-              ? CATEGORIES.filter((c) => c.key === 'farm')
-              : CATEGORIES.filter((c) => c.key !== 'event' || openEvents.length)
-          }
-          value={f.category}
-          onChange={changeCategory}
-        />
-        {f.category === 'personal' && !fixedEvent && openEvents.length ? (
-          <Select
-            label="Link to an event (optional)"
-            value={f.event ? f.event.id : '__none'}
-            options={[{ key: '__none', label: 'No event', icon: 'remove-circle-outline' }, ...openEvents.map((e) => ({ key: e.id, label: e.name, icon: typeIcon(e), sub: e.date ? fmtDate(e.date) : undefined }))]}
-            onChange={(k) => set('event')(k === '__none' ? null : openEvents.find((e) => e.id === k))}
-          />
-        ) : null}
-        {f.category === 'event' && !fixedEvent ? (
-          <Select
-            label="Event *"
-            value={f.event ? f.event.id : null}
-            options={openEvents.map((e) => ({ key: e.id, label: e.name, icon: typeIcon(e), sub: e.date ? fmtDate(e.date) : undefined }))}
-            onChange={(k) => set('event')(openEvents.find((e) => e.id === k))}
-            placeholder="Select event"
-            emptyText="No events you can add expenses to."
-          />
-        ) : null}
-        <ExpenseTypeFields f={f} setF={setF} />
-      </Section>
+  const footer = (
+    <View>
+      <Text style={{ textAlign: 'center', color: colors.muted, fontSize: 12, marginBottom: 8 }}>
+        {step === 1 ? 'Tap a tile to go on · swipe the page between steps' : 'Swipe the page to move between steps'}
+      </Text>
+      {step < STEPS.length ? (
+        <SlideButton key={`s${step}`} label={`Slide for ${STEPS[step].label.toLowerCase()}`} onComplete={() => goStep(step + 1)} />
+      ) : (
+        <SlideButton key="submit" final busy={busy} label={busy && progress ? progress : isAdmin ? 'Slide to add expense' : 'Slide to submit'} onComplete={submit} />
+      )}
+    </View>
+  );
 
-      <Section step="2" icon="list" color="#2D6CDF" title={cfg.title} subtitle={cfg.subtitle || 'Quantity × rate is calculated for you. Or just enter the amount.'}>
-        {canChooseEntry ? <Chips options={ENTRY_STYLES} value={entry} onChange={changeEntry} scroll={false} /> : null}
-        <LineItems
-          sections={f.sections}
-          onChange={(sections) => setF((s) => ({ ...s, sections }))}
-          itemOptions={itemOptions}
-          itemWord={itemWord}
-          mode={mode}
-          entry={canChooseEntry ? entry : 'qty'}
-          units={cfg.units || typeLists.units}
-          manualTotal={f.manualTotal}
-          onManualTotal={set('manualTotal')}
-          crops={activeCrops}
-          showCrops={f.category === 'farm'}
-          lockFirstCrop={!!fixedCrop}
-        />
-      </Section>
+  return (
+    <View style={{ flex: 1 }} {...swipe.panHandlers}>
+      <Screen narrow footer={footer}>
+        <StepCircles steps={STEPS} current={step} reached={reached} onPick={goStep} />
+        <Text style={{ fontSize: 24, fontWeight: '800', color: colors.text, marginBottom: step === 1 ? 4 : 8 }}>{HEAD[step - 1]}</Text>
 
-      <Section step="3" icon="storefront" color="#7B4DD6" title="Vendor & details">
-        <Select
-          label="Vendor (optional)"
-          value={f.vendor ? f.vendor.id : '__none'}
-          options={[{ key: '__none', label: 'No vendor', icon: 'remove-circle-outline' }, ...vendorOptions]}
-          onChange={(k) => set('vendor')(k === '__none' ? null : (vendors || []).find((v) => v.id === k))}
-          placeholder="Select vendor"
-          searchable
-          emptyText="No vendors for this category yet. Ask the admin to onboard one."
-        />
-        <DateField label="Expense date" value={f.expenseDate} onChange={set('expenseDate')} />
-        <Input label="Title (optional)" value={f.title} onChangeText={set('title')} placeholder="Leave blank to use the item names" />
-        <Input label="Details (optional)" value={f.description} onChangeText={set('description')} multiline />
-      </Section>
-
-      {isAdmin ? (
-        <Section step="4" icon="cash" color="#00897B" title="Payment">
-          <Chips
-            options={[
-              { key: 'paid', label: 'Already paid', icon: 'checkmark-done-outline' },
-              { key: 'assign', label: 'Send to supervisor', icon: 'person-outline' },
-            ]}
-            value={how}
-            onChange={setHow}
-            scroll={false}
-          />
-          {how === 'paid' ? (
-            <Chips options={PAYMENT_MODES.map((m) => ({ key: m, label: m }))} value={payMode} onChange={setPayMode} scroll={false} />
-          ) : (
-            <Select
-              label="Supervisor"
-              value={supId}
-              options={supervisors.map((x) => ({ key: x.id, label: x.name, icon: 'person-outline' }))}
-              onChange={setSupId}
-              emptyText="No active supervisors."
+        {step === 1 ? (
+          <>
+            <Text style={{ color: colors.muted, marginBottom: 16 }}>Pick one. It moves on by itself.</Text>
+            {fixedEvent || fixedCrop ? (
+              <View style={[ui.row, { backgroundColor: colors.primaryLight, padding: 12, borderRadius: 14, marginBottom: 12 }]}>
+                <Ionicons name={fixedEvent ? typeIcon(fixedEvent) : 'leaf'} size={18} color={colors.primaryDark} style={{ marginRight: 8 }} />
+                <Text style={{ color: colors.primaryDark, fontWeight: '700', flex: 1 }}>
+                  {fixedEvent ? `Event: ${fixedEvent.name}` : `Crop: ${fixedCrop.cropName} · ${fixedCrop.farmName} (${fixedCrop.farmCode})`}
+                </Text>
+              </View>
+            ) : null}
+            {isSup && normalUsers.length ? (
+              <Select
+                label="Request for"
+                value={forUserId}
+                options={[{ key: '__me', label: 'Myself', icon: 'person-circle-outline' }, ...normalUsers.map((u) => ({ key: u.id, label: u.name, icon: 'person-outline', sub: 'Raise on their behalf' }))]}
+                onChange={setForUserId}
+              />
+            ) : null}
+            <CategoryTiles
+              inset={32}
+              options={
+                isAdmin
+                  ? CATEGORIES.filter((c) => c.key === 'personal') // admin raises only personal expenses
+                  : fixedEvent
+                  ? CATEGORIES.filter((c) => c.key === 'event')
+                  : fixedCrop
+                  ? CATEGORIES.filter((c) => c.key === 'farm')
+                  : CATEGORIES.filter((c) => c.key !== 'event' || openEvents.length)
+              }
+              value={f.category}
+              onChange={pickCategory}
             />
-          )}
-        </Section>
-      ) : null}
+            {f.category === 'personal' && !fixedEvent && openEvents.length ? (
+              <Select
+                label="Link to an event (optional)"
+                value={f.event ? f.event.id : '__none'}
+                options={[{ key: '__none', label: 'No event', icon: 'remove-circle-outline' }, ...openEvents.map((e) => ({ key: e.id, label: e.name, icon: typeIcon(e), sub: e.date ? fmtDate(e.date) : undefined }))]}
+                onChange={(k) => set('event')(k === '__none' ? null : openEvents.find((e) => e.id === k))}
+              />
+            ) : null}
+            {f.category === 'event' && !fixedEvent ? (
+              <Select
+                label="Event *"
+                value={f.event ? f.event.id : null}
+                options={openEvents.map((e) => ({ key: e.id, label: e.name, icon: typeIcon(e), sub: e.date ? fmtDate(e.date) : undefined }))}
+                onChange={(k) => set('event')(openEvents.find((e) => e.id === k))}
+                placeholder="Select event"
+                emptyText="No events you can add expenses to."
+              />
+            ) : null}
+            <ExpenseTypeFields f={f} setF={setF} />
+          </>
+        ) : null}
 
-      <Section step={isAdmin ? '5' : '4'} icon="camera" color="#F57C00" title="Bills / quotation" subtitle="Optional: photo or PDF">
-        <BillPicker onPicked={(file) => setBills((b) => [...b, file])} busy={busy} />
-        {bills.length ? <BillGallery bills={bills} onRemove={(file) => setBills((b) => b.filter((x) => x !== file))} /> : null}
-      </Section>
-    </Screen>
+        {step === 2 ? (
+          <>
+            {catPill}
+            {cfg.subtitle ? <Text style={{ color: colors.muted, marginBottom: 12 }}>{cfg.subtitle}</Text> : null}
+            {canChooseEntry ? <Chips options={ENTRY_STYLES} value={entry} onChange={changeEntry} scroll={false} /> : null}
+            <LineItems
+              sections={f.sections}
+              onChange={(sections) => setF((s) => ({ ...s, sections }))}
+              itemOptions={itemOptions}
+              itemWord={itemWord}
+              mode={mode}
+              entry={canChooseEntry ? entry : 'qty'}
+              units={cfg.units || typeLists.units}
+              manualTotal={f.manualTotal}
+              onManualTotal={set('manualTotal')}
+              crops={activeCrops}
+              showCrops={f.category === 'farm'}
+              lockFirstCrop={!!fixedCrop}
+            />
+            <View style={[ui.row, { backgroundColor: colors.primary, borderRadius: 20, paddingHorizontal: 18, paddingVertical: 16, marginTop: 4, marginBottom: 8, justifyContent: 'space-between' }]}>
+              <Text style={{ color: '#D6F0E4', fontSize: 14 }}>Total</Text>
+              <Text style={{ color: '#fff', fontSize: 26, fontWeight: '800' }}>{totalText}</Text>
+            </View>
+          </>
+        ) : null}
+
+        {step === 3 ? (
+          <>
+            {catPill}
+            <View style={ui.card}>
+              <Select
+                label="Vendor (optional)"
+                value={f.vendor ? f.vendor.id : '__none'}
+                options={[{ key: '__none', label: 'No vendor', icon: 'remove-circle-outline' }, ...vendorOptions]}
+                onChange={(k) => set('vendor')(k === '__none' ? null : (vendors || []).find((v) => v.id === k))}
+                placeholder="Select vendor"
+                searchable
+                emptyText="No vendors for this category yet. Ask the admin to onboard one."
+              />
+              <DateField label="Expense date" value={f.expenseDate} onChange={set('expenseDate')} />
+              <Input label="Title (optional)" value={f.title} onChangeText={set('title')} placeholder="Leave blank to use the item names" />
+              <Input label="Details (optional)" value={f.description} onChangeText={set('description')} multiline />
+            </View>
+          </>
+        ) : null}
+
+        {step === 4 ? (
+          <>
+            {catPill}
+            <View style={ui.card}>
+              <Text style={{ fontSize: 15, fontWeight: '700', color: colors.text, marginBottom: 10 }}>
+                Bill / quotation <Text style={{ color: colors.muted, fontWeight: '500', fontSize: 12 }}>· optional, photo or PDF</Text>
+              </Text>
+              <BillPicker onPicked={(file) => setBills((b) => [...b, file])} busy={busy} />
+              {bills.length ? <BillGallery bills={bills} onRemove={(file) => setBills((b) => b.filter((x) => x !== file))} /> : null}
+            </View>
+            {isAdmin ? (
+              <View style={ui.card}>
+                <Text style={{ fontSize: 15, fontWeight: '700', color: colors.text, marginBottom: 10 }}>Payment</Text>
+                <Chips
+                  options={[
+                    { key: 'paid', label: 'Already paid', icon: 'checkmark-done-outline' },
+                    { key: 'assign', label: 'Send to supervisor', icon: 'person-outline' },
+                  ]}
+                  value={how}
+                  onChange={setHow}
+                  scroll={false}
+                />
+                {how === 'paid' ? (
+                  <Chips options={PAYMENT_MODES.map((m) => ({ key: m, label: m }))} value={payMode} onChange={setPayMode} scroll={false} />
+                ) : (
+                  <Select
+                    label="Supervisor"
+                    value={supId}
+                    options={supervisors.map((x) => ({ key: x.id, label: x.name, icon: 'person-outline' }))}
+                    onChange={setSupId}
+                    emptyText="No active supervisors."
+                  />
+                )}
+              </View>
+            ) : null}
+          </>
+        ) : null}
+
+        {step === 5 ? (
+          <>
+            <View style={{ backgroundColor: cat.color, borderRadius: 22, padding: 18, marginBottom: 12, overflow: 'hidden' }}>
+              <View style={{ position: 'absolute', right: -30, top: -40, width: 130, height: 130, borderRadius: 65, backgroundColor: 'rgba(255,255,255,0.12)' }} />
+              <View style={ui.row}>
+                <View style={{ width: 32, height: 32, borderRadius: 10, backgroundColor: 'rgba(255,255,255,0.22)', alignItems: 'center', justifyContent: 'center', marginRight: 8 }}>
+                  <Ionicons name={cat.icon} size={17} color="#fff" />
+                </View>
+                <Text style={{ color: '#fff', fontWeight: '600', flex: 1 }} numberOfLines={1}>
+                  {cat.label}
+                  {f.subTypeLabel ? ` · ${f.subTypeLabel}` : ''}
+                </Text>
+              </View>
+              <Text style={{ color: '#fff', fontSize: 32, fontWeight: '800', marginTop: 8 }}>{totalText}</Text>
+              <Text style={{ color: 'rgba(255,255,255,0.85)', fontSize: 13 }} numberOfLines={1}>
+                {[f.title.trim() || [...new Set(items.map((i) => i.itemName).filter(Boolean))].join(', '), f.vendor ? f.vendor.name : null].filter(Boolean).join(' · ')}
+              </Text>
+            </View>
+            <View style={[ui.card, { paddingVertical: 4 }]}>
+              <ReviewLine
+                n={2}
+                label="Items"
+                value={items.length ? `${items[0].itemName || 'Item'}${items[0].quantity && items[0].rate ? ` · ${items[0].quantity}${items[0].unit ? ' ' + items[0].unit : ''} × ${money(items[0].rate)}` : items[0].amount ? ` · ${money(items[0].amount)}` : ''}` : totalText}
+                sub={items.length > 1 ? `+ ${items.length - 1} more` : null}
+              />
+              <ReviewLine n={3} label="Date" value={fmtDate(f.expenseDate)} />
+              {f.vendor ? <ReviewLine n={3} label="Vendor" value={f.vendor.name} /> : null}
+              {event ? <ReviewLine n={1} label="Event" value={event.name} /> : null}
+              <ReviewLine n={1} label="For" value={forName} />
+              {f.description ? <ReviewLine n={3} label="Details" value={f.description} /> : null}
+              <ReviewLine n={4} label="Bill" value={bills.length ? `${bills.length} file${bills.length === 1 ? '' : 's'}` : 'None'} last={!isAdmin} />
+              {isAdmin ? <ReviewLine n={4} label="Payment" value={how === 'paid' ? `Paid · ${payMode}` : `Supervisor: ${(supervisors.find((x) => x.id === supId) || {}).name || '—'}`} last /> : null}
+            </View>
+            <Text style={{ textAlign: 'center', color: colors.muted, fontSize: 12 }}>Tap any line to change it</Text>
+          </>
+        ) : null}
+      </Screen>
+    </View>
   );
 }

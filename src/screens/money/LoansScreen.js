@@ -28,9 +28,9 @@ const SECTIONS = [
 ];
 
 // "Money" tab: choose what to see; nothing is loaded until a section is picked
-export default function LoansScreen({ navigation }) {
+export default function LoansScreen({ navigation, route }) {
   const { profile } = useAuth();
-  const [section, setSection] = useState(null);
+  const [section, setSection] = useState(route?.params?.section || null);
 
   const isAdmin = profile.role === 'admin';
   const sections = SECTIONS.filter((x) => (!x.adminOnly || isAdmin) && (!x.roles || x.roles.includes(profile.role))).map((x) => (x.adminSub && !isAdmin ? { ...x, sub: x.adminSub } : x));
@@ -179,22 +179,22 @@ function MoneyHome({ profile, sections, onPick }) {
 
   return (
     <Screen>
-      <View style={{ backgroundColor: '#1E2A24', borderRadius: 28, padding: 20, marginBottom: 16, overflow: 'hidden' }}>
-        <View style={{ position: 'absolute', right: -40, top: -50, width: 180, height: 180, borderRadius: 90, backgroundColor: 'rgba(27,127,90,0.35)' }} />
+      <View style={{ backgroundColor: colors.primary, borderRadius: 24, padding: 20, marginBottom: 18, overflow: 'hidden', shadowColor: colors.primary, shadowOpacity: 0.25, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 6 }}>
+        <View style={{ position: 'absolute', right: -40, top: -50, width: 180, height: 180, borderRadius: 90, backgroundColor: 'rgba(255,255,255,0.08)' }} />
         <View style={{ position: 'absolute', left: -30, bottom: -60, width: 140, height: 140, borderRadius: 70, backgroundColor: 'rgba(201,162,39,0.22)' }} />
         <Text style={{ color: 'rgba(255,255,255,0.7)', fontWeight: '600' }}>Lent minus borrowed</Text>
-        <Text style={{ color: net >= 0 ? '#69F0AE' : '#FF8A80', fontSize: 30, fontWeight: '800', marginTop: 2 }}>
+        <Text style={{ color: '#fff', fontSize: 30, fontWeight: '800', marginTop: 2 }}>
           {net >= 0 ? '' : '−'}
           {money(Math.abs(net))}
         </Text>
         <View style={{ flexDirection: 'row', marginTop: 14 }}>
-          <View style={{ flex: 1, backgroundColor: 'rgba(255,255,255,0.08)', borderRadius: 16, padding: 12, marginRight: 8 }}>
-            <Ionicons name="arrow-up-circle" size={18} color="#69F0AE" />
+          <View style={{ flex: 1, backgroundColor: 'rgba(255,255,255,0.14)', borderRadius: 16, padding: 12, marginRight: 8 }}>
+            <Ionicons name="arrow-up-circle" size={18} color="#B9F6CA" />
             <Text style={{ color: 'rgba(255,255,255,0.7)', fontSize: 12, marginTop: 4 }}>To receive</Text>
             <Text style={{ color: '#fff', fontWeight: '800', fontSize: 16 }}>{money(toReceive)}</Text>
           </View>
-          <View style={{ flex: 1, backgroundColor: 'rgba(255,255,255,0.08)', borderRadius: 16, padding: 12 }}>
-            <Ionicons name="arrow-down-circle" size={18} color="#FF8A80" />
+          <View style={{ flex: 1, backgroundColor: 'rgba(255,255,255,0.14)', borderRadius: 16, padding: 12 }}>
+            <Ionicons name="arrow-down-circle" size={18} color="#FFCDD2" />
             <Text style={{ color: 'rgba(255,255,255,0.7)', fontSize: 12, marginTop: 4 }}>To pay</Text>
             <Text style={{ color: '#fff', fontWeight: '800', fontSize: 16 }}>{money(toPay)}</Text>
           </View>
@@ -215,19 +215,19 @@ function MoneyHome({ profile, sections, onPick }) {
               key={x.key}
               onPress={() => onPick(x.key)}
               activeOpacity={0.85}
-              style={{ width: tileW, backgroundColor: x.color, borderRadius: 22, padding: 16, marginBottom: 10, minHeight: 138, overflow: 'hidden', shadowColor: x.color, shadowOpacity: 0.3, shadowRadius: 10, shadowOffset: { width: 0, height: 5 }, elevation: 4 }}
+              style={{ width: tileW, backgroundColor: x.color + '14', borderRadius: 20, padding: 16, marginBottom: 10, minHeight: 128, overflow: 'hidden' }}
             >
-              <View style={{ position: 'absolute', right: -22, top: -22, width: 80, height: 80, borderRadius: 40, backgroundColor: 'rgba(255,255,255,0.14)' }} />
-              <View style={{ width: 40, height: 40, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.22)', alignItems: 'center', justifyContent: 'center', marginBottom: 10 }}>
-                <Ionicons name={x.icon} size={22} color="#fff" />
+              <View style={{ position: 'absolute', right: -22, top: -22, width: 76, height: 76, borderRadius: 38, backgroundColor: x.color + '12' }} />
+              <View style={{ width: 38, height: 38, borderRadius: 13, backgroundColor: x.color, alignItems: 'center', justifyContent: 'center', marginBottom: 10, shadowColor: x.color, shadowOpacity: 0.35, shadowRadius: 6, shadowOffset: { width: 0, height: 3 }, elevation: 3 }}>
+                <Ionicons name={x.icon} size={20} color="#fff" />
               </View>
-              <Text style={{ color: '#fff', fontWeight: '800', fontSize: 15 }} numberOfLines={1}>
+              <Text style={{ color: x.color, fontWeight: '700', fontSize: 14 }} numberOfLines={1}>
                 {x.label}
               </Text>
-              <Text style={{ color: '#fff', fontWeight: '800', fontSize: 18, marginTop: 4 }} numberOfLines={1}>
+              <Text style={{ color: colors.text, fontWeight: '800', fontSize: 18, marginTop: 4 }} numberOfLines={1} adjustsFontSizeToFit>
                 {big}
               </Text>
-              <Text style={{ color: 'rgba(255,255,255,0.8)', fontSize: 12 }} numberOfLines={1}>
+              <Text style={{ color: colors.muted, fontSize: 12 }} numberOfLines={1}>
                 {small}
               </Text>
             </TouchableOpacity>
