@@ -1,0 +1,14 @@
+# Started by hand from the Expo Services app or expo.dev → Workflows → Run.
+# Builds the installable Android APK (the "preview" profile in eas.json).
+name: Build Android APK
+
+on:
+  workflow_dispatch: {}
+
+jobs:
+  build_android:
+    name: Build Android (preview APK)
+    type: build
+    params:
+      platform: android
+      profile: preview
