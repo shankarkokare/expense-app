@@ -93,16 +93,16 @@ export function loansDoc(loans, type) {
 export function goldDoc(entries, cur = 'INR') {
   const money = (n) => moneyIn(n, cur);
   const list = sortEntries(entries);
-  const by = (k) => list.filter((e) => e.purity === k);
-  const g = (l) => Math.round(l.reduce((t, e) => t + Number(e.grams || 0), 0) * 1000) / 1000;
+  const its = (e) => (e.items && e.items.length ? e.items : [{ purity: e.purity, grams: e.grams, value: e.amount }]);
+  const g = (l, k) => Math.round(l.reduce((t, e) => t + its(e).filter((it) => !k || it.purity === k).reduce((u, it) => u + Number(it.grams || 0), 0), 0) * 1000) / 1000;
   return {
     title: cur === 'INR' ? 'Gold Purchases (₹)' : `Gold Purchases (${cur})`,
     subtitle: `${list.length} purchase${list.length === 1 ? '' : 's'}`,
     color: '#A8841A',
     stats: [
       ['Total gold', `${g(list)} g`],
-      ['24 carat', `${g(by('24K'))} g · ${money(sum(by('24K')))}`],
-      ['22 carat', `${g(by('22K'))} g · ${money(sum(by('22K')))}`],
+      ['24 carat', `${g(list, '24K')} g`],
+      ['22 carat', `${g(list, '22K')} g`],
       ['Total spent', money(sum(list))],
     ],
     tables: [

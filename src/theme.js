@@ -173,6 +173,7 @@ export const MASTER_LISTS = {
   workType: { title: 'Labour work types', icon: 'hammer-outline', editors: ['admin', 'supervisor'], placeholder: 'e.g. Weeding, Sowing, Picking, Spraying' },
   child: { title: 'Children', icon: 'happy-outline', editors: ['admin', 'supervisor'], placeholder: "Child's name" },
   shareName: { title: 'Share names', icon: 'trending-up-outline', editors: ['admin', 'supervisor'], placeholder: 'e.g. Reliance Industries' },
+  goldVendor: { title: 'Gold vendors', icon: 'storefront-outline', editors: ['admin', 'supervisor'], placeholder: 'e.g. PNG Jewellers, Pune' },
   shareHolder: { title: 'Share account holders', icon: 'person-circle-outline', editors: ['admin', 'supervisor'], placeholder: 'e.g. Shankar Kokare (Zerodha)' },
   fundType: { title: 'Received fund types', icon: 'wallet-outline', editors: ['admin', 'supervisor'], placeholder: 'e.g. Rent, Interest, Gift' },
   expenseItem: { title: 'Expense items', icon: 'pricetag-outline', editors: ['admin', 'supervisor'], placeholder: 'e.g. Groceries, Diesel, Electricity bill', byCategory: true },

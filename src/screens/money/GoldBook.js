@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { View, Text, Alert, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useMoneyEntries } from '../../hooks';
+import { useMoneyEntries, useMasterItems } from '../../hooks';
+import Select from '../../components/Select';
 import { addMoneyEntry, updateMoneyEntry, deleteMoneyEntry } from '../../services/db';
 import { Card, Chips, Button, Title, Input, Empty, Loader, Label, styles as ui } from '../../components/ui';
 import DateField from '../../components/DateField';
@@ -29,16 +30,24 @@ const r2 = (x) => Math.round(x * 100) / 100;
 const r3 = (x) => Math.round(x * 1000) / 1000;
 const curOf = (e) => e.currency || 'INR';
 const TAX_DEFAULT = { INR: '3', AED: '5' }; // GST in India, VAT in the UAE
-const blank = (currency = 'INR') => ({ id: null, date: todayISO(), currency, purity: '22K', grams: '', ratePerGram: '', making: '', taxPct: TAX_DEFAULT[currency], cardPct: '', amount: '', amountEdited: false, ornament: '', shop: '', mode: 'UPI', note: '' });
+const blankItem = (purity = '22K', rate = '') => ({ name: '', purity, grams: '', rate, making: '' });
+const blank = (currency = 'INR') => ({ id: null, date: todayISO(), currency, items: [blankItem()], taxPct: TAX_DEFAULT[currency], cardPct: '', amount: '', amountEdited: false, vendorId: null, shop: '', mode: 'UPI', note: '' });
 
-// gold value + making + tax (on gold + making) + card charge (on all of it, when paid by card)
+// one ornament: grams × rate + its making charges
+const itemGold = (it) => (Number(it.grams) > 0 && Number(it.rate) > 0 ? r2(Number(it.grams) * Number(it.rate)) : 0);
+// the whole bill: all ornaments + tax (on gold + making) + card charge (on all of it, when paid by card)
 function breakup(f) {
-  const gold = Number(f.grams) > 0 && Number(f.ratePerGram) > 0 ? r2(Number(f.grams) * Number(f.ratePerGram)) : 0;
-  const making = r2(Number(f.making) || 0);
+  const gold = r2(f.items.reduce((t, it) => t + itemGold(it), 0));
+  const making = r2(f.items.reduce((t, it) => t + (Number(it.making) || 0), 0));
   const tax = r2(((gold + making) * (Number(f.taxPct) || 0)) / 100);
   const card = f.mode === 'Card' ? r2(((gold + making + tax) * (Number(f.cardPct) || 0)) / 100) : 0;
   return { gold, making, tax, card, total: r2(gold + making + tax + card) };
 }
+// older entries had a single ornament line
+const itemsOf = (e) =>
+  e.items && e.items.length ? e.items : [{ name: e.ornament || '', purity: e.purity || '22K', grams: e.grams || 0, rate: e.ratePerGram || 0, making: e.makingCharges || 0 }];
+// grams of a purity across bills (a bill can hold 22K and 24K together)
+const gramsByPurity = (list, k) => r3(list.reduce((t, e) => t + itemsOf(e).filter((it) => !k || it.purity === k).reduce((u, it) => u + Number(it.grams || 0), 0), 0));
 
 // Gold purchases per currency: date · 24K / 22K · grams · rate per gram · amount · ornaments · shop
 export default function GoldBook({ profile }) {
@@ -58,39 +67,59 @@ export default function GoldBook({ profile }) {
     setForm((s0) => {
       const n = { ...(s0 || blank(cur)), ...p };
       if ('currency' in p && !s0?.id) n.taxPct = TAX_DEFAULT[p.currency] || n.taxPct;
-      if (!n.amountEdited && ['grams', 'ratePerGram', 'making', 'taxPct', 'cardPct', 'mode', 'currency'].some((k) => k in p)) {
+      if (!n.amountEdited && ['items', 'taxPct', 'cardPct', 'mode', 'currency'].some((k) => k in p)) {
         const b = breakup(n);
         n.amount = b.gold ? String(b.total) : '';
       }
       return n;
     });
 
-  const byPurity = (k) => entries.filter((e) => e.purity === k);
-  const grams = (list) => r3(list.reduce((t, e) => t + Number(e.grams || 0), 0));
+  const masters = useMasterItems() || [];
+  const vendors = masters.filter((m) => m.list === 'goldVendor' && m.active !== false).sort((a, b) => a.name.localeCompare(b.name));
+  const grams = (list, k) => gramsByPurity(list, k);
+  const setItem = (i, p) => upd({ items: f.items.map((it, j) => (j === i ? { ...it, ...p } : it)) });
+  const addItem = () => {
+    const last = f.items[f.items.length - 1] || {};
+    upd({ items: [...f.items, blankItem(last.purity || '22K', last.rate || '')] });
+  };
+  const dropItem = (i) => upd({ items: f.items.filter((_, j) => j !== i) });
   const spent = (list) => r2(list.reduce((t, e) => t + Number(e.amount || 0), 0));
-  const list = sortEntries(entries.filter((e) => filter === 'all' || e.purity === filter));
+  const list = sortEntries(entries.filter((e) => filter === 'all' || itemsOf(e).some((it) => it.purity === filter)));
   const bk = breakup(f);
   const calc = bk.gold ? bk.total : null;
   const canEdit = (e) => isAdmin || e.createdBy === profile.id;
 
   const save = async () => {
     if (!isISODate(f.date)) return Alert.alert('Date', 'Choose the purchase date.');
-    if (!(Number(f.grams) > 0)) return Alert.alert('Grams', 'Enter the weight in grams.');
-    if (!(Number(f.ratePerGram) > 0)) return Alert.alert('Rate', 'Enter the rate per gram.');
+    const items = f.items.filter((it) => Number(it.grams) > 0 || (it.name || '').trim());
+    if (!items.length) return Alert.alert('Ornaments', 'Add at least one ornament with its weight.');
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      const n = it.name.trim() || `Ornament ${i + 1}`;
+      if (!(Number(it.grams) > 0)) return Alert.alert(n, 'Enter the weight in grams.');
+      if (!(Number(it.rate) > 0)) return Alert.alert(n, 'Enter the rate per gram.');
+    }
     if (!(Number(f.amount) > 0)) return Alert.alert('Amount', 'Enter the amount paid.');
+    const clean = items.map((it) => ({ name: it.name.trim(), purity: it.purity, grams: r3(Number(it.grams)), rate: r2(Number(it.rate)), making: r2(Number(it.making) || 0), value: itemGold(it) }));
+    const totalG = r3(clean.reduce((t, it) => t + it.grams, 0));
+    const purities = [...new Set(clean.map((it) => it.purity))];
+    const vendor = vendors.find((v) => v.id === f.vendorId);
+    const shop = vendor ? vendor.name : f.shop.trim();
     const data = {
       direction: 'out',
       amount: Number(f.amount),
       date: f.date,
-      party: f.shop.trim(),
+      party: shop,
       mode: f.mode,
       note: f.note,
       currency: f.currency,
-      purity: f.purity,
-      grams: r3(Number(f.grams)),
-      ratePerGram: r2(Number(f.ratePerGram)),
-      ornament: f.ornament.trim(),
-      shop: f.shop.trim(),
+      items: clean,
+      purity: purities.length === 1 ? purities[0] : 'Mixed',
+      grams: totalG,
+      ratePerGram: totalG ? r2(bk.gold / totalG) : 0,
+      ornament: clean.map((it) => it.name || 'Gold').join(', '),
+      shop,
+      vendorId: vendor ? vendor.id : null,
       goldValue: bk.gold,
       makingCharges: bk.making,
       taxPct: Number(f.taxPct) || 0,
@@ -116,22 +145,19 @@ export default function GoldBook({ profile }) {
       id: e.id,
       date: e.date,
       currency: curOf(e),
-      purity: e.purity || '22K',
-      grams: String(e.grams || ''),
-      ratePerGram: String(e.ratePerGram || ''),
+      items: itemsOf(e).map((it) => ({ name: it.name || '', purity: it.purity || '22K', grams: String(it.grams || ''), rate: String(it.rate || ''), making: it.making ? String(it.making) : '' })),
       amount: String(e.amount || ''),
       amountEdited: true,
-      making: e.makingCharges ? String(e.makingCharges) : '',
       taxPct: e.taxPct != null ? String(e.taxPct) : '',
       cardPct: e.cardChargePct ? String(e.cardChargePct) : '',
-      ornament: e.ornament || '',
-      shop: e.shop || '',
+      vendorId: e.vendorId || null,
+      shop: e.vendorId ? '' : e.shop || '',
       mode: e.mode || 'UPI',
       note: e.note || '',
     });
 
   const remove = (e) =>
-    Alert.alert('Delete this purchase?', `${e.grams} g ${e.purity} · ${fmt(e.amount, curOf(e))} · ${fmtDate(e.date)}`, [
+    Alert.alert('Delete this bill?', `${e.grams} g · ${fmt(e.amount, curOf(e))} · ${fmtDate(e.date)}`, [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Delete', style: 'destructive', onPress: () => deleteMoneyEntry(e.id).then(() => setForm(null)).catch((x) => Alert.alert('Error', x.message)) },
     ]);
@@ -161,7 +187,7 @@ export default function GoldBook({ profile }) {
           {PURITY.map((p) => (
             <View key={p.key} style={{ backgroundColor: '#FDF6E3', borderRadius: 12, paddingHorizontal: 11, paddingVertical: 5, margin: 3 }}>
               <Text style={{ color: GOLD_DARK, fontWeight: '700', fontSize: 12 }}>
-                {p.key} {grams(byPurity(p.key))} g
+                {p.key} {grams(entries, p.key)} g
               </Text>
             </View>
           ))}
@@ -177,24 +203,54 @@ export default function GoldBook({ profile }) {
           <Label>Bought in</Label>
           <Chips options={GOLD_CURRENCIES.map((c) => ({ key: c.key, label: c.label }))} value={f.currency} onChange={(v) => upd({ currency: v })} scroll={false} />
           <DateField label="Purchase date" value={f.date} onChange={(v) => upd({ date: v })} maximumDate={todayISO()} />
-          <Label>Type of gold</Label>
-          <Chips options={PURITY} value={f.purity} onChange={(v) => upd({ purity: v })} scroll={false} />
-          <View style={ui.row}>
-            <View style={{ flex: 1, marginRight: 6 }}>
-              <Input label="Weight (grams) *" value={f.grams} onChangeText={(v) => upd({ grams: v })} keyboardType="decimal-pad" placeholder="e.g. 10.5" />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Input label={`Rate per gram (${sym(f.currency)}) *`} value={f.ratePerGram} onChangeText={(v) => upd({ ratePerGram: v })} keyboardType="decimal-pad" />
-            </View>
+          <Select
+            label="Gold vendor"
+            value={f.vendorId || '__other'}
+            options={[...vendors.map((v) => ({ key: v.id, label: v.name, icon: 'storefront-outline' })), { key: '__other', label: vendors.length ? 'Another shop (type the name)' : 'Type the shop name', icon: 'create-outline' }]}
+            onChange={(k) => upd({ vendorId: k === '__other' ? null : k })}
+            searchable={vendors.length > 8}
+          />
+          {!f.vendorId ? <Input label="Shop name" value={f.shop} onChangeText={(v) => upd({ shop: v })} placeholder="e.g. PNG Jewellers" /> : null}
+          {isAdmin || ['supervisor'].includes(profile.role) ? (
+            <Text style={{ color: colors.muted, fontSize: 11, marginTop: -6, marginBottom: 12 }}>Add vendors in More → Dropdown lists → Gold vendors.</Text>
+          ) : null}
+
+          <View style={[ui.row, { marginBottom: 8 }]}>
+            <Text style={{ flex: 1, fontSize: 15, fontWeight: '800', color: colors.text }}>Ornaments in this bill · {f.items.length}</Text>
           </View>
-          <View style={ui.row}>
-            <View style={{ flex: 1, marginRight: 6 }}>
-              <Input label={`Making charges (${sym(f.currency)})`} value={f.making} onChangeText={(v) => upd({ making: v })} keyboardType="decimal-pad" placeholder="0" />
+          {f.items.map((it, i) => (
+            <View key={i} style={{ backgroundColor: '#FFFBF0', borderRadius: 16, padding: 12, marginBottom: 10, borderWidth: 1, borderColor: '#F3E6C0' }}>
+              <View style={[ui.row, { marginBottom: 4 }]}>
+                <View style={{ width: 26, height: 26, borderRadius: 9, backgroundColor: GOLD, alignItems: 'center', justifyContent: 'center', marginRight: 8 }}>
+                  <Text style={{ color: '#fff', fontWeight: '800', fontSize: 12 }}>{i + 1}</Text>
+                </View>
+                <Text style={{ flex: 1, fontWeight: '700', color: GOLD_DARK }}>{itemGold(it) ? fmt(itemGold(it) + (Number(it.making) || 0), f.currency) : 'Ornament'}</Text>
+                {f.items.length > 1 ? (
+                  <TouchableOpacity onPress={() => dropItem(i)} hitSlop={8}>
+                    <Ionicons name="close-circle" size={22} color="#C9B98A" />
+                  </TouchableOpacity>
+                ) : null}
+              </View>
+              <Input label="Ornament" value={it.name} onChangeText={(v) => setItem(i, { name: v })} placeholder="e.g. Necklace, Ring, Coin" />
+              <Chips options={PURITY.map((p) => ({ key: p.key, label: p.key }))} value={it.purity} onChange={(v) => setItem(i, { purity: v })} scroll={false} />
+              <View style={ui.row}>
+                <View style={{ flex: 1, marginRight: 6 }}>
+                  <Input label="Grams *" value={it.grams} onChangeText={(v) => setItem(i, { grams: v })} keyboardType="decimal-pad" placeholder="10.5" />
+                </View>
+                <View style={{ flex: 1, marginRight: 6 }}>
+                  <Input label={`Rate/g (${sym(f.currency)}) *`} value={it.rate} onChangeText={(v) => setItem(i, { rate: v })} keyboardType="decimal-pad" />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Input label="Making" value={it.making} onChangeText={(v) => setItem(i, { making: v })} keyboardType="decimal-pad" placeholder="0" />
+                </View>
+              </View>
             </View>
-            <View style={{ flex: 1 }}>
-              <Input label={f.currency === 'AED' ? 'VAT %' : 'GST / tax %'} value={f.taxPct} onChangeText={(v) => upd({ taxPct: v })} keyboardType="decimal-pad" placeholder="0" />
-            </View>
-          </View>
+          ))}
+          <TouchableOpacity onPress={addItem} activeOpacity={0.85} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderStyle: 'dashed', borderColor: GOLD, borderRadius: 14, paddingVertical: 11, marginBottom: 14 }}>
+            <Ionicons name="add" size={18} color={GOLD} />
+            <Text style={{ color: GOLD_DARK, fontWeight: '800', marginLeft: 4 }}>Add another ornament</Text>
+          </TouchableOpacity>
+          <Input label={f.currency === 'AED' ? 'VAT % (whole bill)' : 'GST / tax % (whole bill)'} value={f.taxPct} onChangeText={(v) => upd({ taxPct: v })} keyboardType="decimal-pad" placeholder="0" />
           <Label>Paid by</Label>
           <Chips options={PAY_MODES.map((m) => ({ key: m, label: m }))} value={f.mode} onChange={(v) => upd({ mode: v })} scroll={false} />
           {f.mode === 'Card' ? (
@@ -203,7 +259,7 @@ export default function GoldBook({ profile }) {
           {bk.gold ? (
             <View style={{ backgroundColor: '#FDF6E3', borderRadius: 14, padding: 12, marginBottom: 12 }}>
               {[
-                [`Gold ${f.grams} g × ${fmt(f.ratePerGram, f.currency)}`, bk.gold],
+                [`Gold value · ${r3(f.items.reduce((t, it) => t + (Number(it.grams) || 0), 0))} g`, bk.gold],
                 ['Making charges', bk.making],
                 [`${f.currency === 'AED' ? 'VAT' : 'Tax'} ${Number(f.taxPct) || 0}%`, bk.tax],
                 ...(f.mode === 'Card' ? [[`Card charges ${Number(f.cardPct) || 0}%`, bk.card]] : []),
@@ -223,8 +279,6 @@ export default function GoldBook({ profile }) {
           {calc != null && Number(f.amount) > 0 && Math.abs(Number(f.amount) - calc) > 0.009 ? (
             <Text style={{ color: colors.warning, marginTop: -8, marginBottom: 12, fontSize: 12 }}>Paid amount differs from the total above by {fmt(Math.abs(Number(f.amount) - calc), f.currency)}.</Text>
           ) : null}
-          <Input label="Ornaments" value={f.ornament} onChangeText={(v) => upd({ ornament: v })} placeholder="e.g. Mangalsutra, 2 rings, coin" />
-          <Input label="Shop name" value={f.shop} onChangeText={(v) => upd({ shop: v })} placeholder="e.g. PNG Jewellers" />
           <Input label="Note" value={f.note} onChangeText={(v) => upd({ note: v })} placeholder="optional" />
           <View style={ui.row}>
             <Button title={f.id ? 'Save changes' : 'Save'} icon="checkmark" loading={busy} onPress={save} style={{ flex: 1, marginRight: 8 }} />
@@ -261,7 +315,7 @@ export default function GoldBook({ profile }) {
                 {e.ornament || 'Gold'}
               </Text>
               <Text style={{ color: colors.muted, fontSize: 11 }} numberOfLines={1}>
-                {e.purity} · {e.grams} g · {fmt(e.ratePerGram, curOf(e))}/g{e.makingCharges ? ` · making ${fmt(e.makingCharges, curOf(e))}` : ''}{e.taxAmount ? ` · tax ${fmt(e.taxAmount, curOf(e))}` : ''}{e.cardCharges ? ` · card ${fmt(e.cardCharges, curOf(e))}` : ''}{e.shop ? ` · ${e.shop}` : ''}
+                {itemsOf(e).length > 1 ? `${itemsOf(e).length} ornaments · ` : ''}{e.purity} · {e.grams} g · {fmt(e.ratePerGram, curOf(e))}/g{e.makingCharges ? ` · making ${fmt(e.makingCharges, curOf(e))}` : ''}{e.taxAmount ? ` · tax ${fmt(e.taxAmount, curOf(e))}` : ''}{e.cardCharges ? ` · card ${fmt(e.cardCharges, curOf(e))}` : ''}{e.shop ? ` · ${e.shop}` : ''}
                 {isAdmin && e.createdByName ? ` · by ${e.createdByName}` : ''}
               </Text>
             </View>

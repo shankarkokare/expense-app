@@ -2,7 +2,9 @@ import React, { useState } from 'react';
 import { View, Text, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../context/AuthContext';
-import { useLoans, useMoneyEntries, useReceivedFunds } from '../../hooks';
+import { useLoans, useMoneyEntries, useReceivedFunds, useMasterItems } from '../../hooks';
+import { holdingsOf } from '../../utils/shares';
+import { cachedPrices } from '../../utils/sharePrice';
 import { useLayout } from '../../components/ui';
 import { Screen, Grid, Card, Chips, Button, Title, Input, Empty, Loader, styles as ui } from '../../components/ui';
 import MoneyBook from './MoneyBook';
@@ -177,12 +179,14 @@ function MoneyHome({ profile, sections, onPick }) {
     bank: ['SMS', 'debits → expenses'],
   };
   const cols = isTablet ? 3 : 2;
-  const tileW = (Math.min(width, 1200) - 32 - (isTablet ? 56 : 0) - (cols - 1) * 10) / cols;
-  const net = toReceive - toPay;
+  const tileW = (Math.min(width, 1200) - 32 - (isTablet ? 56 : 0) - (cols - 1) * 14) / cols;
+  const invest = sections.some((x) => x.group === 'invest');
+  if (invest) return <InvestHome profile={profile} sections={sections} onPick={onPick} share={share} gold={gold} />;
 
+  // Money C: even white tiles with a colour strip on top
   return (
     <Screen>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', marginTop: 6 }}>
         {sections.map((x) => {
           const [big, small] = figure[x.key] || ['', ''];
           return (
@@ -190,25 +194,113 @@ function MoneyHome({ profile, sections, onPick }) {
               key={x.key}
               onPress={() => onPick(x.key)}
               activeOpacity={0.85}
-              style={{ width: tileW, backgroundColor: x.color + '14', borderRadius: 20, padding: 16, marginBottom: 10, minHeight: 128, overflow: 'hidden' }}
+              style={{ width: tileW, backgroundColor: '#fff', borderRadius: 24, padding: 16, paddingTop: 20, marginBottom: 14, height: 160, justifyContent: 'space-between', overflow: 'hidden', shadowColor: '#0B3D2A', shadowOpacity: 0.07, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 3 }}
             >
-              <View style={{ position: 'absolute', right: -22, top: -22, width: 76, height: 76, borderRadius: 38, backgroundColor: x.color + '12' }} />
-              <View style={{ width: 38, height: 38, borderRadius: 13, backgroundColor: x.color, alignItems: 'center', justifyContent: 'center', marginBottom: 10, shadowColor: x.color, shadowOpacity: 0.35, shadowRadius: 6, shadowOffset: { width: 0, height: 3 }, elevation: 3 }}>
-                <Ionicons name={x.icon} size={20} color="#fff" />
+              <View style={{ position: 'absolute', left: 0, right: 0, top: 0, height: 5, backgroundColor: x.color }} />
+              <View style={{ width: 42, height: 42, borderRadius: 14, backgroundColor: x.color + '18', alignItems: 'center', justifyContent: 'center' }}>
+                <Ionicons name={x.icon} size={21} color={x.color} />
               </View>
-              <Text style={{ color: x.color, fontWeight: '700', fontSize: 14 }} numberOfLines={1}>
-                {x.label}
-              </Text>
-              <Text style={{ color: colors.text, fontWeight: '800', fontSize: 18, marginTop: 4 }} numberOfLines={1} adjustsFontSizeToFit>
-                {big}
-              </Text>
-              <Text style={{ color: colors.muted, fontSize: 12 }} numberOfLines={1}>
-                {small}
-              </Text>
+              <View>
+                <Text style={{ color: x.color, fontWeight: '700', fontSize: 13 }} numberOfLines={1}>
+                  {x.label}
+                </Text>
+                <Text style={{ color: colors.text, fontWeight: '800', fontSize: 19, marginTop: 2 }} numberOfLines={1} adjustsFontSizeToFit>
+                  {big}
+                </Text>
+                <Text style={{ color: colors.muted, fontSize: 11 }} numberOfLines={1}>
+                  {small}
+                </Text>
+              </View>
             </TouchableOpacity>
           );
         })}
       </View>
+    </Screen>
+  );
+}
+
+// Investments D: a white detail card for shares and for gold
+function InvestHome({ profile, sections, onPick, share, gold }) {
+  const masters = useMasterItems() || [];
+  const shareNames = masters.filter((m) => m.list === 'shareName');
+  const holders = masters.filter((m) => m.list === 'shareHolder' && m.active !== false);
+  const holdings = holdingsOf(share, shareNames).filter((h) => h.qty > 0);
+  const [prices, setPrices] = useState({});
+  React.useEffect(() => {
+    cachedPrices()
+      .then((p) => p && setPrices(p))
+      .catch(() => {});
+  }, []);
+  let cost = 0;
+  let value = 0;
+  holdings.forEach((h) => {
+    const p = h.symbol && prices[h.symbol.toUpperCase()];
+    cost += h.cost;
+    value += p ? p.price * h.qty : h.cost;
+  });
+  const pct = cost ? ((value - cost) / cost) * 100 : 0;
+  const HC = ['#0E8C6A', '#D81B60', '#2D6CDF', '#E8710A', '#5E35B1'];
+  const perHolder = holders
+    .map((h, i) => ({ name: h.name, c: HC[i % HC.length], amt: holdingsOf(share.filter((e) => e.holderId === h.id), shareNames).filter((x) => x.qty > 0).reduce((t, x) => t + x.cost, 0) }))
+    .filter((h) => h.amt > 0);
+  const inr = gold.filter((e) => (e.currency || 'INR') === 'INR');
+  const aed = gold.filter((e) => e.currency === 'AED');
+  const card = { backgroundColor: '#fff', borderRadius: 24, padding: 18, marginBottom: 16, shadowColor: '#0B3D2A', shadowOpacity: 0.07, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 3, overflow: 'hidden' };
+  const strip = (c) => <View style={{ position: 'absolute', left: 0, right: 0, top: 0, height: 5, backgroundColor: c }} />;
+  const head = (icon, c, label, right) => (
+    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+      <View style={{ width: 38, height: 38, borderRadius: 13, backgroundColor: c + '18', alignItems: 'center', justifyContent: 'center', marginRight: 10 }}>
+        <Ionicons name={icon} size={19} color={c} />
+      </View>
+      <Text style={{ flex: 1, fontSize: 15, fontWeight: '800', color: colors.text }}>{label}</Text>
+      {right}
+    </View>
+  );
+  const hasShare = sections.some((x) => x.key === 'share');
+  return (
+    <Screen>
+      {hasShare ? (
+        <TouchableOpacity activeOpacity={0.88} onPress={() => onPick('share')} style={[card, { marginTop: 6 }]}>
+          {strip('#5E35B1')}
+          {head(
+            'trending-up',
+            '#5E35B1',
+            'Share market',
+            cost ? (
+              <Text style={{ fontSize: 12, fontWeight: '800', color: pct >= 0 ? '#1B7F5A' : '#C0392B', backgroundColor: pct >= 0 ? '#E9F7EF' : '#FDECEA', borderRadius: 10, paddingHorizontal: 9, paddingVertical: 3, overflow: 'hidden' }}>
+                {pct >= 0 ? '▲' : '▼'} {Math.abs(pct).toFixed(1)}%
+              </Text>
+            ) : null
+          )}
+          <Text style={{ fontSize: 26, fontWeight: '800', color: colors.text, marginTop: 12 }}>{money(Math.round(value))}</Text>
+          <Text style={{ fontSize: 12, color: colors.muted }}>{holdings.length ? `${holdings.length} shares · invested ${money(Math.round(cost))}` : 'No shares yet'}</Text>
+          {perHolder.length ? (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginTop: 10 }}>
+              {perHolder.map((h) => (
+                <Text key={h.name} style={{ fontSize: 11, fontWeight: '700', color: h.c, backgroundColor: h.c + '14', borderRadius: 9, paddingHorizontal: 9, paddingVertical: 4, marginRight: 6, marginBottom: 6, overflow: 'hidden' }}>
+                  {h.name} {money(Math.round(h.amt))}
+                </Text>
+              ))}
+            </View>
+          ) : null}
+        </TouchableOpacity>
+      ) : null}
+      <TouchableOpacity activeOpacity={0.88} onPress={() => onPick('gold')} style={[card, hasShare ? null : { marginTop: 6 }]}>
+        {strip('#D4A017')}
+        {head('diamond', '#B8860B', 'Gold', <Text style={{ fontSize: 14, fontWeight: '800', color: '#7A5E0C' }}>{gramsOf(gold)} g</Text>)}
+        <View style={{ flexDirection: 'row', marginTop: 12 }}>
+          {[
+            ['India ₹', inr, money(Math.round(sumAmt(inr)))],
+            ['UAE AED', aed, `AED ${Math.round(sumAmt(aed)).toLocaleString('en-US')}`],
+          ].map(([l, list, amt], i) => (
+            <View key={l} style={{ flex: 1, backgroundColor: '#FDF6E3', borderRadius: 16, padding: 12, marginRight: i === 0 ? 10 : 0 }}>
+              <Text style={{ fontSize: 11, fontWeight: '700', color: '#7A5E0C' }}>{l}</Text>
+              <Text style={{ fontSize: 17, fontWeight: '800', color: colors.text }}>{gramsOf(list)} g</Text>
+              <Text style={{ fontSize: 11, color: colors.muted }}>{amt}</Text>
+            </View>
+          ))}
+        </View>
+      </TouchableOpacity>
     </Screen>
   );
 }

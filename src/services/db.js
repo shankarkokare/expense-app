@@ -1273,7 +1273,7 @@ export function watchMoneyEntries(profile, book, cb) {
 // Extra fields kept on personal-expense / received-fund entries
 const MONEY_EXTRA = ['personId', 'recipientUid', 'receivedId', 'receivedLabel', 'payRef', 'upiId', 'fundType', 'fundTypeLabel', 'company', 'month', 'year',
   // share market: account holder · gold: purity, grams, rate per gram, ornaments, shop
-  'holderId', 'holderName', 'purity', 'grams', 'ratePerGram', 'ornament', 'shop', 'currency', 'goldValue', 'makingCharges', 'taxPct', 'taxAmount', 'cardChargePct', 'cardCharges',
+  'holderId', 'holderName', 'purity', 'grams', 'ratePerGram', 'ornament', 'shop', 'currency', 'goldValue', 'makingCharges', 'taxPct', 'taxAmount', 'cardChargePct', 'cardCharges', 'items', 'vendorId',
   // share market: which share, how many, at what price
   'shareId', 'shareName', 'symbol', 'qty', 'price'];
 export const addMoneyEntry = (profile, book, e) =>

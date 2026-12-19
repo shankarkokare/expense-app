@@ -356,7 +356,7 @@ service cloud.firestore {
       function canEditList(list) { return isAdmin() || isSupervisor(); }
       allow read: if approved();
       allow create: if approved()
-        && request.resource.data.list in ['farmType', 'fertilizer', 'insecticide', 'workType', 'tillingType', 'unit', 'person', 'child', 'expenseItem', 'fundType', 'shareHolder', 'shareName']
+        && request.resource.data.list in ['farmType', 'fertilizer', 'insecticide', 'workType', 'tillingType', 'unit', 'person', 'child', 'expenseItem', 'fundType', 'shareHolder', 'shareName', 'goldVendor']
         && canEditList(request.resource.data.list)
         && request.resource.data.name is string && request.resource.data.name.size() > 0
         && request.resource.data.createdBy == request.auth.uid;
