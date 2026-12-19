@@ -9,6 +9,8 @@ import { createExpense, createAdminExpense, uploadBill, resendWhatsApp, isDuplic
 import { BillPicker, BillGallery } from '../../components/Bills';
 import ExpenseTypeFields, { useTypeLists, itemConfig, typeFieldsError, clearTypeFields } from '../../components/ExpenseTypeFields';
 import LineItems from '../../components/LineItems';
+import EventTiles from '../../components/EventTiles';
+import FertTiles from '../../components/FertTiles';
 import { blankSection, blankLine, computeTotal, sectionsError, flattenItems, uniqueCrops, autoTitle } from '../../utils/lineItems';
 import { Screen, Input, Chips, styles as ui } from '../../components/ui';
 import Select from '../../components/Select';
@@ -90,6 +92,9 @@ export default function NewRequest({ navigation, route }) {
     setF((s) => ({ ...s, manualTotal: '', sections: s.sections.map((sec) => ({ ...sec, lines: sec.lines.map((l) => ({ ...l, qty: '', ...(k === 'amount' ? { rate: '' } : {}) })) })) }));
   };
   const total = computeTotal(f.sections, mode, f.manualTotal);
+  // fertilizer: tiles with a bag counter (one crop); "detailed entry" goes back to the full item lines
+  const [fertDetailed, setFertDetailed] = useState(false);
+  const useFertTiles = isFertilizer && !fertDetailed && f.sections.length === 1 && entry === 'qty';
 
   // Child names used before, for one-tap selection
   const childNames = [...new Set((myExpenses || []).map((e) => e.childName).filter(Boolean))].slice(0, 8);
@@ -223,6 +228,13 @@ export default function NewRequest({ navigation, route }) {
     }, 160);
   };
 
+  // a tile on "Expense for" was tapped: go on to the amount
+  const toAmount = () =>
+    setTimeout(() => {
+      setStep(3);
+      setReached((r) => Math.max(r, 3));
+    }, 180);
+
   // Phone back button: one step back first
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -253,7 +265,7 @@ export default function NewRequest({ navigation, route }) {
   const items = flattenItems(f.sections, mode);
   const totalText = !total && (cfg.mode === 'pumps' || cfg.mode === 'text') ? 'As per bill' : money(total);
   const forName = isSup && forUserId !== '__me' ? (normalUsers.find((u) => u.id === forUserId) || {}).name : 'Myself';
-  const HEAD = ['What type of expense?', 'Expense for?', cfg.title || 'How much?', 'A few details', isAdmin || isSup ? 'Bill & payment' : 'Bill or quotation', 'Check and submit'];
+  const HEAD = ['What type of expense?', f.category === 'event' ? 'Which event?' : f.category === 'child' ? 'Which child?' : 'Expense for?', isFertilizer ? 'Which fertilizer?' : cfg.title || 'How much?', 'A few details', isAdmin || isSup ? 'Bill & payment' : 'Bill or quotation', 'Check and submit'];
 
   const catPill = (
     <View style={[ui.row, { alignSelf: 'flex-start', backgroundColor: cat.color + '18', borderRadius: 14, paddingHorizontal: 10, paddingVertical: 5, marginBottom: 14 }]}>
@@ -347,16 +359,19 @@ export default function NewRequest({ navigation, route }) {
               />
             ) : null}
             {f.category === 'event' && !fixedEvent ? (
-              <Select
-                label="Event *"
-                value={f.event ? f.event.id : null}
-                options={openEvents.map((e) => ({ key: e.id, label: e.name, icon: typeIcon(e), sub: e.date ? fmtDate(e.date) : undefined }))}
-                onChange={(k) => set('event')(openEvents.find((e) => e.id === k))}
-                placeholder="Select event"
-                emptyText="No events you can add expenses to."
-              />
+              <>
+                <Text style={{ color: colors.muted, fontSize: 13, marginBottom: 12 }}>Active events. Tap one — moves on by itself.</Text>
+                <EventTiles
+                  events={openEvents}
+                  value={f.event ? f.event.id : null}
+                  onPick={(e) => {
+                    set('event')(e);
+                    toAmount();
+                  }}
+                />
+              </>
             ) : null}
-            <ExpenseTypeFields f={f} setF={setF} />
+            <ExpenseTypeFields key={f.category} f={f} setF={setF} onPicked={toAmount} crops={activeCrops} fixedCrop={fixedCrop} />
           </>
         ) : null}
 
@@ -364,7 +379,24 @@ export default function NewRequest({ navigation, route }) {
           <>
             {catPill}
             {cfg.subtitle ? <Text style={{ color: colors.muted, marginBottom: 12 }}>{cfg.subtitle}</Text> : null}
-            {canChooseEntry ? <Chips options={ENTRY_STYLES} value={entry} onChange={changeEntry} scroll={false} /> : null}
+            {useFertTiles ? (
+              <>
+                {f.sections[0].crop ? (
+                  <View style={[ui.row, { alignSelf: 'flex-start', backgroundColor: colors.primaryLight, borderRadius: 14, paddingHorizontal: 10, paddingVertical: 5, marginBottom: 12 }]}>
+                    <Ionicons name="leaf" size={13} color={colors.primaryDark} style={{ marginRight: 6 }} />
+                    <Text style={{ color: colors.primaryDark, fontWeight: '700', fontSize: 12 }}>
+                      {f.sections[0].crop.cropName} · {f.sections[0].crop.farmName}
+                    </Text>
+                  </View>
+                ) : null}
+                <FertTiles options={itemOptions} lines={f.sections[0].lines} onChange={(lines) => setF((s) => ({ ...s, sections: [{ ...s.sections[0], lines }] }))} />
+                <TouchableOpacity onPress={() => setFertDetailed(true)} style={{ alignSelf: 'flex-start', marginBottom: 8 }}>
+                  <Text style={{ color: colors.primary, fontWeight: '700', fontSize: 13 }}>Need another crop or a different unit? Use detailed entry</Text>
+                </TouchableOpacity>
+              </>
+            ) : null}
+            {!useFertTiles && canChooseEntry ? <Chips options={ENTRY_STYLES} value={entry} onChange={changeEntry} scroll={false} /> : null}
+            {useFertTiles ? null : (
             <LineItems
               sections={f.sections}
               onChange={(sections) => setF((s) => ({ ...s, sections }))}
@@ -379,6 +411,7 @@ export default function NewRequest({ navigation, route }) {
               showCrops={f.category === 'farm'}
               lockFirstCrop={!!fixedCrop}
             />
+            )}
             <View style={[ui.row, { backgroundColor: colors.primary, borderRadius: 20, paddingHorizontal: 18, paddingVertical: 16, marginTop: 4, marginBottom: 8, justifyContent: 'space-between' }]}>
               <Text style={{ color: '#D6F0E4', fontSize: 14 }}>Total</Text>
               <Text style={{ color: '#fff', fontSize: 26, fontWeight: '800' }}>{totalText}</Text>

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { View, Text, Alert, TouchableOpacity } from 'react-native';
+import { View, Text, Alert, TouchableOpacity, Modal, KeyboardAvoidingView, Platform, ScrollView, Pressable } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../context/AuthContext';
 import { useMasterItems } from '../../hooks';
@@ -9,7 +10,9 @@ import { Screen, Card, Chips, Input, Button, Loader, useLayout, styles as ui } f
 import { colors, MASTER_LISTS, FARM_TYPES_DEFAULT, FUND_TYPES_DEFAULT, CATEGORIES, UNITS_DEFAULT, ITEM_FIELDS, EVENT_TYPES, guessItemFields } from '../../theme';
 
 // Admin & supervisor: manage the dropdown options used in expense requests
-function ListCard({ listKey, items, profile }) {
+function ListCard({ listKey, items, profile, onBack }) {
+  const insets = useSafeAreaInsets();
+  const [sheet, setSheet] = useState(false); // the "add" pop-up
   const meta = MASTER_LISTS[listKey];
   const canEdit = meta.editors.includes(profile.role);
   const [name, setName] = useState('');
@@ -52,7 +55,7 @@ function ListCard({ listKey, items, profile }) {
   const active = mine.filter((i) => i.active !== false);
   const hidden = mine.filter((i) => i.active === false);
 
-  const add = async () => {
+  const add = async (again) => {
     const n = name.trim();
     if (!n) return;
     const all = [...mine.map((i) => i.name), ...builtIns.map((d) => d.label)];
@@ -71,6 +74,7 @@ function ListCard({ listKey, items, profile }) {
       setUpi('');
       setFields(null);
       setEvTypes([]);
+      if (!again) setSheet(false);
     } catch (e) {
       Alert.alert('Error', e.message);
     } finally {
@@ -102,9 +106,25 @@ function ListCard({ listKey, items, profile }) {
   return (
     <Card style={{ padding: 16, flex: 1 }}>
       <View style={[ui.row, { marginBottom: 10 }]}>
-        <Ionicons name={meta.icon} size={20} color={colors.primary} style={{ marginRight: 8 }} />
-        <Text style={{ fontSize: 16, fontWeight: '700', color: colors.text, flex: 1 }}>{meta.title}</Text>
-        {!canEdit ? <Text style={{ color: colors.muted, fontSize: 12 }}>Admin only</Text> : null}
+        {onBack ? (
+          <TouchableOpacity onPress={onBack} hitSlop={10} style={{ marginRight: 8 }}>
+            <Ionicons name="chevron-back" size={22} color={colors.text} />
+          </TouchableOpacity>
+        ) : null}
+        <View style={{ width: 34, height: 34, borderRadius: 11, backgroundColor: listColor(listKey) + '1C', alignItems: 'center', justifyContent: 'center', marginRight: 10 }}>
+          <Ionicons name={meta.icon} size={18} color={listColor(listKey)} />
+        </View>
+        <Text style={{ fontSize: 17, fontWeight: '800', color: colors.text, flex: 1 }} numberOfLines={1}>
+          {meta.title}
+        </Text>
+        {canEdit ? (
+          <TouchableOpacity onPress={() => setSheet(true)} activeOpacity={0.85} style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: colors.primary, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 8 }}>
+            <Ionicons name="add" size={16} color="#fff" />
+            <Text style={{ color: '#fff', fontWeight: '800', marginLeft: 4 }}>Add</Text>
+          </TouchableOpacity>
+        ) : (
+          <Text style={{ color: colors.muted, fontSize: 12 }}>Admin only</Text>
+        )}
       </View>
 
       {meta.byCategory ? (
@@ -227,9 +247,15 @@ function ListCard({ listKey, items, profile }) {
       ))}
       {active.length === 0 && !builtIns.length ? <Text style={{ color: colors.muted, marginBottom: 6 }}>Nothing added yet.</Text> : null}
 
-      {canEdit ? (
-        <View style={{ marginTop: 12 }}>
-          <Input value={name} onChangeText={setName} placeholder={meta.placeholder} onSubmitEditing={isFert || isExpItem || extraKey ? undefined : add} returnKeyType="done" />
+      <Modal visible={sheet} transparent animationType="slide" onRequestClose={() => setSheet(false)}>
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, justifyContent: 'flex-end' }}>
+          <Pressable style={{ ...StyleFill, backgroundColor: 'rgba(0,0,0,0.35)' }} onPress={() => setSheet(false)} />
+          <View style={{ backgroundColor: '#fff', borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingHorizontal: 20, paddingTop: 12, paddingBottom: insets.bottom + 20, maxHeight: '85%' }}>
+            <View style={{ width: 40, height: 5, borderRadius: 3, backgroundColor: '#DDE4E0', alignSelf: 'center', marginBottom: 12 }} />
+            <Text style={{ fontSize: 18, fontWeight: '800', color: colors.text, marginBottom: 12 }}>Add to {meta.title.toLowerCase()}</Text>
+            {meta.byCategory ? <Text style={{ color: colors.muted, fontSize: 12, marginBottom: 8 }}>Category: {(CATEGORIES.find((c) => c.key === cat) || {}).label}</Text> : null}
+            <ScrollView keyboardShouldPersistTaps="handled">
+          <Input value={name} onChangeText={setName} placeholder={meta.placeholder} autoFocus onSubmitEditing={isFert || isExpItem || extraKey ? undefined : () => add(true)} returnKeyType="done" />
           {isFert ? (
             <View style={ui.row}>
               <View style={{ flex: 1, marginRight: 6 }}>
@@ -254,9 +280,14 @@ function ListCard({ listKey, items, profile }) {
               ) : null}
             </>
           ) : null}
-          <Button small title="Add" icon="add" loading={busy} disabled={!name.trim()} onPress={add} style={{ alignSelf: 'flex-start', marginTop: -4 }} />
-        </View>
-      ) : null}
+            </ScrollView>
+            <View style={[ui.row, { marginTop: 6 }]}>
+              <Button title="Save & add another" variant="outline" loading={busy} disabled={!name.trim()} onPress={() => add(true)} style={{ flex: 1, marginRight: 8 }} />
+              <Button title="Save" loading={busy} disabled={!name.trim()} onPress={() => add(false)} style={{ flex: 1 }} />
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
 
       {hidden.length && canEdit ? (
         <TouchableOpacity onPress={() => setShowHidden((v) => !v)} style={{ marginTop: 10 }}>
@@ -275,33 +306,49 @@ function ListCard({ listKey, items, profile }) {
   );
 }
 
+const StyleFill = { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 };
+const LIST_COLORS = ['#1B7F5A', '#E8710A', '#6D4C41', '#2D6CDF', '#8E44AD', '#C0392B', '#0288D1', '#D81B60', '#5E35B1', '#B8860B', '#00897B', '#7CB342', '#D98A00', '#3F51B5'];
+const listColor = (k) => LIST_COLORS[Math.max(0, Object.keys(MASTER_LISTS).indexOf(k)) % LIST_COLORS.length];
+
 export default function MasterLists() {
   const { profile } = useAuth();
   const items = useMasterItems();
   const { isTablet } = useLayout();
-  const [tab, setTab] = useState('farmType');
+  const [tab, setTab] = useState(null);
   if (!items) return <Loader />;
 
   const keys = Object.keys(MASTER_LISTS);
+  const count = (k) => items.filter((i) => i.list === k && i.active !== false).length;
+  if (tab)
+    return (
+      <Screen>
+        <ListCard key={tab} listKey={tab} items={items} profile={profile} onBack={() => setTab(null)} />
+      </Screen>
+    );
   return (
     <Screen>
-      <Text style={{ color: colors.muted, marginBottom: 12 }}>
-        Options shown in the expense request dropdowns. The admin and supervisors can add, change and delete them. For expense items choose how they're entered (item & rate, item & qty, or amount only).
-      </Text>
-      {isTablet ? (
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -6 }}>
-          {keys.map((k) => (
-            <View key={k} style={{ width: '50%', paddingHorizontal: 6 }}>
-              <ListCard listKey={k} items={items} profile={profile} />
-            </View>
-          ))}
-        </View>
-      ) : (
-        <>
-          <Chips options={keys.map((k) => ({ key: k, label: MASTER_LISTS[k].title, icon: MASTER_LISTS[k].icon }))} value={tab} onChange={setTab} />
-          <ListCard key={tab} listKey={tab} items={items} profile={profile} />
-        </>
-      )}
+      <Text style={{ color: colors.muted, marginBottom: 14 }}>Options shown in the dropdowns. Tap a list to see it and add to it.</Text>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' }}>
+        {keys.map((k) => {
+          const c = listColor(k);
+          return (
+            <TouchableOpacity
+              key={k}
+              onPress={() => setTab(k)}
+              activeOpacity={0.85}
+              style={{ width: isTablet ? '32%' : '48.5%', backgroundColor: '#fff', borderRadius: 18, padding: 14, marginBottom: 10, shadowColor: '#0B3D2A', shadowOpacity: 0.06, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 2 }}
+            >
+              <View style={{ width: 36, height: 36, borderRadius: 12, backgroundColor: c + '1C', alignItems: 'center', justifyContent: 'center', marginBottom: 8 }}>
+                <Ionicons name={MASTER_LISTS[k].icon} size={18} color={c} />
+              </View>
+              <Text style={{ fontSize: 14, fontWeight: '800', color: colors.text }} numberOfLines={2}>
+                {MASTER_LISTS[k].title}
+              </Text>
+              <Text style={{ fontSize: 11, color: colors.muted, marginTop: 2 }}>{count(k)} items</Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
     </Screen>
   );
 }

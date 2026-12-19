@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { View, Text, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useMasterItems } from '../hooks';
@@ -85,70 +85,165 @@ export function typeFieldsError(f, lists) {
 // Values reset when the category changes
 export const clearTypeFields = { subType: null, subTypeLabel: null, childId: null, childName: '', fertilizerId: null, fertilizerName: null, personId: null, personName: '' };
 
-export default function ExpenseTypeFields({ f, setF }) {
+// Step 2 of a new expense. Each tap moves on by itself: onPicked() is called after the last choice.
+//  child: which child → what for · personal: what for · farm: type (fertilizer → which crop)
+export default function ExpenseTypeFields({ f, setF, onPicked = () => {}, crops = [], fixedCrop = null }) {
   const lists = useTypeLists();
   const patch = (p) => setF((s) => ({ ...s, ...p }));
+  const [kidPage, setKidPage] = useState(!f.childId);
+  const [cropPage, setCropPage] = useState(false);
+  const done = (p) => {
+    patch(p);
+    onPicked();
+  };
 
   if (f.category === 'child') {
-    return (
-      <>
-        <ExpenseForSelect f={f} patch={patch} opts={lists.expenseItems.child || []} placeholder="e.g. School fees, Stationery" />
-        {lists.children.length ? (
-          <Select
-            label="Child *"
-            value={f.childId}
-            options={lists.children}
-            onChange={(k) => patch({ childId: k, childName: lists.children.find((c) => c.key === k).label })}
-            placeholder="Select child"
-          />
-        ) : (
+    if (!lists.children.length)
+      return (
+        <>
           <Text style={{ color: colors.muted, fontSize: 13, marginBottom: 12 }}>No children added yet. The admin can add them in Dropdown Lists.</Text>
-        )}
-      </>
-    );
-  }
-
-  if (f.category === 'personal') {
+          <ExpenseForSelect f={f} patch={done} opts={lists.expenseItems.child || []} placeholder="e.g. School fees, Stationery" />
+        </>
+      );
+    if (kidPage || !f.childId)
+      return (
+        <>
+          <Hint text="Tap the child — the next page opens by itself." />
+          <KidTiles
+            kids={lists.children}
+            value={f.childId}
+            onPick={(k) => {
+              patch({ childId: k, childName: lists.children.find((c) => c.key === k).label });
+              setTimeout(() => setKidPage(false), 140);
+            }}
+          />
+        </>
+      );
     return (
       <>
-        <ExpenseForSelect f={f} patch={patch} opts={lists.expenseItems.personal || []} placeholder="e.g. Groceries, Electricity bill" />
-        {lists.persons.length ? (
-          <Select
-            label="Person (optional)"
-            value={f.personId || '__none'}
-            options={[{ key: '__none', label: 'Not for a particular person', icon: 'remove-circle-outline' }, ...lists.persons]}
-            onChange={(k) => patch(k === '__none' ? { personId: null, personName: '' } : { personId: k, personName: lists.persons.find((x) => x.key === k).label })}
-          />
-        ) : null}
+        <BackChip icon="happy-outline" text={`For ${f.childName}`} onPress={() => setKidPage(true)} />
+        <ExpenseForSelect f={f} patch={done} opts={lists.expenseItems.child || []} placeholder="e.g. School fees, Stationery" />
       </>
     );
   }
 
-  if (['home', 'other', 'vehicle', 'gift'].includes(f.category)) {
+  if (['home', 'other', 'vehicle', 'gift', 'personal'].includes(f.category)) {
     return (
-      <ExpenseForSelect
-        f={f}
-        patch={patch}
-        opts={lists.expenseItems[f.category] || []}
-        placeholder={f.category === 'vehicle' ? 'e.g. Petrol, Service, Insurance' : f.category === 'gift' ? 'e.g. Wedding gift, Birthday gift' : 'e.g. Groceries, Electricity bill'}
-      />
+      <>
+        <Hint text="Tap one — moves on by itself." />
+        <ExpenseForSelect
+          f={f}
+          patch={done}
+          opts={lists.expenseItems[f.category] || []}
+          placeholder={f.category === 'vehicle' ? 'e.g. Petrol, Service, Insurance' : f.category === 'gift' ? 'e.g. Wedding gift, Birthday gift' : 'e.g. Groceries, Electricity bill'}
+        />
+      </>
     );
   }
 
   if (f.category === 'farm') {
+    if (cropPage && f.subType === 'fertilizer')
+      return (
+        <>
+          <BackChip icon="flask-outline" text="Fertilizer" onPress={() => setCropPage(false)} />
+          <Hint text="Which crop? Tap it — the next page opens by itself." />
+          <CropTiles
+            crops={crops}
+            value={f.sections[0] && f.sections[0].crop ? f.sections[0].crop.id : null}
+            onPick={(c) => {
+              setF((s) => ({ ...s, sections: [{ ...s.sections[0], crop: c }, ...s.sections.slice(1)] }));
+              onPicked();
+            }}
+          />
+        </>
+      );
     return (
       <>
+        <Hint text="Tap one — moves on by itself." />
         <ForTiles
           options={lists.farmTypes}
           value={f.subType}
-          onChange={(k) =>
-            patch({ subType: k, subTypeLabel: lists.farmTypes.find((t) => t.key === k).label, ...(k !== 'fertilizer' ? { fertilizerId: null, fertilizerName: null } : {}) })
-          }
+          onChange={(k) => {
+            patch({ subType: k, subTypeLabel: lists.farmTypes.find((t) => t.key === k).label, ...(k !== 'fertilizer' ? { fertilizerId: null, fertilizerName: null } : {}) });
+            if (k === 'fertilizer' && crops.length && !fixedCrop) setTimeout(() => setCropPage(true), 140);
+            else onPicked();
+          }}
         />
       </>
     );
   }
   return null;
+}
+
+const Hint = ({ text }) => <Text style={{ color: colors.muted, fontSize: 13, marginBottom: 12 }}>{text}</Text>;
+const BackChip = ({ icon, text, onPress }) => (
+  <TouchableOpacity onPress={onPress} activeOpacity={0.8} style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', backgroundColor: '#EAF1FD', borderRadius: 14, paddingHorizontal: 11, paddingVertical: 6, marginBottom: 12 }}>
+    <Ionicons name={icon} size={14} color="#1F4FA8" />
+    <Text style={{ color: '#1F4FA8', fontWeight: '700', fontSize: 12, marginLeft: 6 }}>{text}</Text>
+    <Text style={{ color: '#5B7BB8', fontSize: 12, marginLeft: 8 }}>change</Text>
+  </TouchableOpacity>
+);
+
+// Children as big round initials (2 per row)
+const KID_COLORS = ['#2D6CDF', '#D81B60', '#E8710A', '#7B4DD6', '#0E8C6A', '#0288D1'];
+function KidTiles({ kids, value, onPick }) {
+  return (
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' }}>
+      {kids.map((k, i) => {
+        const c = KID_COLORS[i % KID_COLORS.length];
+        const on = value === k.key;
+        return (
+          <TouchableOpacity
+            key={k.key}
+            onPress={() => onPick(k.key)}
+            activeOpacity={0.85}
+            style={{ width: '48.5%', alignItems: 'center', paddingVertical: 18, paddingHorizontal: 8, borderRadius: 22, marginBottom: 12, backgroundColor: on ? c + '14' : '#fff', borderWidth: 2, borderColor: on ? c : 'transparent', shadowColor: '#0B3D2A', shadowOpacity: 0.06, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 2 }}
+          >
+            <View style={{ width: 60, height: 60, borderRadius: 30, backgroundColor: c, alignItems: 'center', justifyContent: 'center' }}>
+              <Text style={{ color: '#fff', fontSize: 24, fontWeight: '800' }}>{(k.label || '?')[0].toUpperCase()}</Text>
+            </View>
+            <Text style={{ marginTop: 8, fontSize: 16, fontWeight: '800', color: colors.text }} numberOfLines={1}>
+              {k.label}
+            </Text>
+          </TouchableOpacity>
+        );
+      })}
+    </View>
+  );
+}
+
+// Growing crops as cards: crop · farm · stage
+const CROP_COLORS = ['#1B7F5A', '#7CB342', '#8E44AD', '#D98A00', '#0288D1', '#C0392B'];
+function CropTiles({ crops, value, onPick }) {
+  return (
+    <View>
+      {crops.map((c, i) => {
+        const col = CROP_COLORS[i % CROP_COLORS.length];
+        const on = value === c.id;
+        return (
+          <TouchableOpacity
+            key={c.id}
+            onPress={() => onPick(c)}
+            activeOpacity={0.85}
+            style={{ flexDirection: 'row', alignItems: 'center', padding: 14, borderRadius: 20, marginBottom: 10, backgroundColor: on ? colors.primaryLight : '#fff', borderWidth: 2, borderColor: on ? colors.primary : 'transparent', shadowColor: '#0B3D2A', shadowOpacity: 0.06, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 2 }}
+          >
+            <View style={{ width: 46, height: 46, borderRadius: 15, backgroundColor: col, alignItems: 'center', justifyContent: 'center', marginRight: 12 }}>
+              <Ionicons name="leaf" size={22} color="#fff" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontSize: 16, fontWeight: '800', color: colors.text }} numberOfLines={1}>
+                {c.cropName}
+              </Text>
+              <Text style={{ fontSize: 12, color: colors.muted }} numberOfLines={1}>
+                {c.farmName} · {c.farmCode}
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color="#B5BDB9" />
+          </TouchableOpacity>
+        );
+      })}
+    </View>
+  );
 }
 
 // "Expense for" as tiles (2 per row); a long list falls back to a searchable dropdown
