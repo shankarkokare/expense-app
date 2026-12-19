@@ -31,7 +31,14 @@
             "com.google.android.tts"
           ]
         }
-      ]
+      ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Use Face ID to unlock Expense Manager."
+        }
+      ],
+      "expo-secure-store"
     ],
     "extra": {
       "eas": {

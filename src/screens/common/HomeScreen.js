@@ -158,21 +158,21 @@ export default function HomeScreen({ navigation }) {
   if (isAdmin) {
     const recIn = (m) => sum(received.filter((r) => (r.date || '').startsWith(m)));
     const earned = recIn(thisM);
-    stats.push({ key: 'earned', icon: 'wallet', color: '#1B7F5A', bg: '#E9F7EF', ink: '#14603F', label: 'Earned', value: money(earned), sub: sign(pct(earned, recIn(lastM))) || 'received this month', go: () => go('Money', { section: 'received' }) });
+    stats.push({ key: 'earned', icon: 'wallet', color: '#1B7F5A', bg: '#E9F7EF', ink: '#14603F', label: 'Income', value: money(earned), sub: sign(pct(earned, recIn(lastM))) || 'this month', go: () => go('MoneySection', { section: 'received' }) });
   } else if (isSup) {
     const owed = sum(expenses.filter((e) => e.supervisorId === profile.id && e.status === 'processed'), spentAmount);
     stats.push({ key: 'owed', icon: 'cash', color: '#1B7F5A', bg: '#E9F7EF', ink: '#14603F', label: 'To receive', value: money(owed), sub: 'from admin', go: () => go('Settlements') });
   } else {
     const p = sum(pocket.filter((e) => (e.date || '').startsWith(thisM)));
-    stats.push({ key: 'pocket', icon: 'person', color: '#AB47BC', bg: '#F6ECF8', ink: '#7B1FA2', label: 'Pocket money', value: money(p), sub: 'this month', go: () => go('Money', { section: 'personal' }) });
+    stats.push({ key: 'pocket', icon: 'person', color: '#AB47BC', bg: '#F6ECF8', ink: '#7B1FA2', label: 'Pocket money', value: money(p), sub: 'this month', go: () => go('MoneySection', { section: 'personal' }) });
   }
   if (canShare) {
     const net = sum(share.filter((e) => e.direction === 'out')) - sum(share.filter((e) => e.direction === 'in'));
     const names = new Set(share.map((e) => e.shareName || e.symbol).filter(Boolean)).size;
-    stats.push({ key: 'shares', icon: 'trending-up', color: '#5E35B1', bg: '#F2EEFC', ink: '#4527A0', label: 'Shares', value: money(net), sub: names ? `${names} share${names === 1 ? '' : 's'} · invested` : 'net invested', go: () => go('Money', { section: 'share' }) });
+    stats.push({ key: 'shares', icon: 'trending-up', color: '#5E35B1', bg: '#F2EEFC', ink: '#4527A0', label: 'Shares', value: money(net), sub: names ? `${names} share${names === 1 ? '' : 's'} · invested` : 'net invested', go: () => go('MoneySection', { section: 'share' }) });
   }
   const grams = Math.round(gold.reduce((t, e) => t + Number(e.grams || 0), 0) * 1000) / 1000;
-  stats.push({ key: 'gold', icon: 'diamond', color: '#A8841A', bg: '#FDF6E3', ink: '#7A5E0C', label: 'Gold', value: `${grams} g`, sub: goldPaid(gold), go: () => go('Money', { section: 'gold' }) });
+  stats.push({ key: 'gold', icon: 'diamond', color: '#A8841A', bg: '#FDF6E3', ink: '#7A5E0C', label: 'Gold', value: `${grams} g`, sub: goldPaid(gold), go: () => go('MoneySection', { section: 'gold' }) });
 
   // ---------- badges ----------
   const dueRem = (reminders || []).filter((r) => r.forUid === profile.id && r.status !== 'done' && r.date <= todayISO()).length;
@@ -195,6 +195,7 @@ export default function HomeScreen({ navigation }) {
       : { icon: 'list', color: '#E8710A', label: 'My requests', go: 'My Requests', badge: myInfo },
     { icon: 'calendar-outline', color: '#7B4DD6', label: 'Events', go: 'Events', badge: 0, dot: activeEvents },
     { icon: 'wallet-outline', color: '#C2185B', label: 'Money', go: 'Money' },
+    { icon: 'trending-up', color: '#5E35B1', label: 'Investments', go: 'Investments' },
     { icon: 'leaf-outline', color: '#2E7D32', label: 'Farms', go: 'Farms' },
     { icon: 'alarm-outline', color: '#5E35B1', label: 'Reminders', go: 'Reminders', badge: dueRem },
     isAdmin
@@ -202,7 +203,8 @@ export default function HomeScreen({ navigation }) {
       : isSup
       ? { icon: 'swap-horizontal', color: '#0E7C7B', label: 'Settlements', go: 'Settlements', badge: supOwed }
       : { icon: 'pie-chart-outline', color: '#2D6CDF', label: 'Reports', go: 'Reports' },
-    { icon: 'grid-outline', color: '#3C4A43', label: 'More', go: 'More', badge: isAdmin ? bankPending + newUsers + (inbox || []).length : bankPending },
+    { icon: 'card-outline', color: '#00897B', label: 'Bank SMS', go: 'Bank', badge: bankPending },
+    { icon: 'grid-outline', color: '#3C4A43', label: 'More', go: 'More', badge: isAdmin ? newUsers + (inbox || []).length : 0 },
   ];
   const cols = isTablet ? 8 : 4;
   const inner = Math.min(width, 1200) - 40 - (isTablet ? 56 : 0);

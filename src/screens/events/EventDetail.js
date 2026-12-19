@@ -30,6 +30,7 @@ export default function EventDetail({ route, navigation }) {
   const expenses = useEventExpenses(profile, id, canSeeAll);
   const fullView = isAdmin || canSeeAll;
   const [filter, setFilter] = useState('all');
+  const [showAccess, setShowAccess] = useState(false);
   const [pdfBusy, setPdfBusy] = useState(false);
   const [delBusy, setDelBusy] = useState(false);
   // admin manages every event; a supervisor manages the events they created
@@ -116,9 +117,22 @@ export default function EventDetail({ route, navigation }) {
         <Field label="Dates" value={`${fmtDate(ev.startDate)}${ev.endDate && ev.endDate !== ev.startDate ? ' – ' + fmtDate(ev.endDate) : ''}`} />
         {ev.location ? <Field label="Location" value={ev.location} /> : null}
         {ev.description ? <Field label="Description" value={ev.description} /> : null}
-        <Field label="People with access" value={Object.values(ev.memberNames || {}).join(', ') || 'Admin only'} />
-        {(ev.expenseViewers || []).length ? (
-          <Field label="Can see all expenses" value={(ev.expenseViewers || []).map((uid) => ev.memberNames?.[uid]).filter(Boolean).join(', ')} />
+        {/* who has access: hidden until the small round button is tapped */}
+        <TouchableOpacity onPress={() => setShowAccess((v) => !v)} activeOpacity={0.7} style={[ui.row, { marginTop: 6 }]} accessibilityLabel="Show who has access">
+          <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: colors.primaryLight, alignItems: 'center', justifyContent: 'center', marginRight: 8 }}>
+            <Ionicons name={showAccess ? 'chevron-up' : 'people'} size={14} color={colors.primary} />
+          </View>
+          <Text style={{ color: colors.primary, fontWeight: '700', fontSize: 13 }}>
+            {showAccess ? 'Hide access' : `Who has access (${Object.keys(ev.memberNames || {}).length})`}
+          </Text>
+        </TouchableOpacity>
+        {showAccess ? (
+          <View style={{ marginTop: 8 }}>
+            <Field label="People with access" value={Object.values(ev.memberNames || {}).join(', ') || 'Admin only'} />
+            {(ev.expenseViewers || []).length ? (
+              <Field label="Can see all expenses" value={(ev.expenseViewers || []).map((uid) => ev.memberNames?.[uid]).filter(Boolean).join(', ')} />
+            ) : null}
+          </View>
         ) : null}
       </Card>
 

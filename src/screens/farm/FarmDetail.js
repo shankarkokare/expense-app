@@ -91,7 +91,7 @@ export default function FarmDetail({ route, navigation }) {
         {list.length === 0 ? (
           <Empty icon="leaf-outline" text="No crops here." />
         ) : (
-          <Grid items={list} keyExtractor={(c) => c.id} renderItem={(c) => <CropCard crop={c} onPress={() => navigation.navigate('CropForm', { cropId: c.id })} />} />
+          <Grid items={list} keyExtractor={(c) => c.id} renderItem={(c) => <CropCard crop={c} onPress={() => navigation.navigate('CropDetail', { cropId: c.id })} />} />
         )}
       </Collapsible>
       {isAdmin ? (

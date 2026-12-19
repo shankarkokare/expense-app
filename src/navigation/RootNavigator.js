@@ -32,15 +32,17 @@ import ProfileScreen from '../screens/common/ProfileScreen';
 import ReportsScreen from '../screens/common/ReportsScreen';
 import HomeScreen from '../screens/common/HomeScreen';
 import RemindersScreen from '../screens/common/RemindersScreen';
+import AppLock from '../components/AppLock';
 import PeopleScreen from '../screens/common/PeopleScreen';
 import ReminderAlert from '../components/ReminderAlert';
 
 import FarmsScreen from '../screens/farm/FarmsScreen';
 import FarmDetail from '../screens/farm/FarmDetail';
 import FarmForm from '../screens/farm/FarmForm';
+import CropDetail from '../screens/farm/CropDetail';
 import CropForm from '../screens/farm/CropForm';
 import BankScreen from '../screens/bank/BankScreen';
-import LoansScreen from '../screens/money/LoansScreen';
+import LoansScreen, { InvestmentsScreen, MoneySection } from '../screens/money/LoansScreen';
 import LoanForm from '../screens/money/LoanForm';
 import LoanDetail from '../screens/money/LoanDetail';
 import AdminMore from '../screens/admin/AdminMore';
@@ -80,6 +82,7 @@ const MAIN_BY_ROLE = {
   admin: [
     ['Requests', AdminRequests, 'Requests'],
     ['Money', LoansScreen, 'Money'],
+    ['Investments', InvestmentsScreen, 'Investments'],
     ['Events', EventsScreen, 'Events'],
     ['Farms', FarmsScreen, 'Farms'],
     ['Reports', ReportsScreen, 'Reports'],
@@ -88,6 +91,7 @@ const MAIN_BY_ROLE = {
   supervisor: [
     ['Tasks', SupervisorTasks, 'Tasks'],
     ['Money', LoansScreen, 'Money'],
+    ['Investments', InvestmentsScreen, 'Investments'],
     ['Events', EventsScreen, 'Events'],
     ['Farms', FarmsScreen, 'Farms'],
     ['Reports', ReportsScreen, 'Reports'],
@@ -96,6 +100,7 @@ const MAIN_BY_ROLE = {
   user: [
     ['My Requests', MyRequests, 'My requests'],
     ['Money', LoansScreen, 'Money'],
+    ['Investments', InvestmentsScreen, 'Investments'],
     ['Events', EventsScreen, 'Events'],
     ['Farms', FarmsScreen, 'Farms'],
     ['Reports', ReportsScreen, 'Reports'],
@@ -159,6 +164,7 @@ export default function RootNavigator() {
       <EmiReminder profile={profile} />
       <VoiceAssistant profile={profile} />
       <ReminderAlert profile={profile} />
+      <AppLock profile={profile} />
       {profile.role === 'admin' ? <ExpenseKeyBackfill profile={profile} /> : null}
       <Stack.Navigator screenOptions={pageOpts}>
       <Stack.Screen name="Home" component={HomeScreen} options={{ headerShown: false }} />
@@ -169,6 +175,7 @@ export default function RootNavigator() {
       <Stack.Screen name="Profile" component={ProfileScreen} options={{ title: 'My Profile' }} />
       <Stack.Screen name="FarmDetail" component={FarmDetail} options={{ title: 'Farm' }} />
       <Stack.Screen name="CropForm" component={CropForm} options={{ title: 'Crop' }} />
+      <Stack.Screen name="CropDetail" component={CropDetail} options={{ title: 'Crop' }} />
       <Stack.Screen name="BankTxnReview" component={BankTxnReview} options={{ title: 'Bank Transaction' }} />
       <Stack.Screen name="Bank" component={BankScreen} options={{ title: 'Bank SMS Transactions' }} />
       <Stack.Screen name="LoanForm" component={LoanForm} options={({ route }) => ({ title: route.params?.loan ? 'Edit Entry' : 'Lend / Borrow Entry' })} />
@@ -179,6 +186,7 @@ export default function RootNavigator() {
       <Stack.Screen name="MasterLists" component={MasterLists} options={{ title: 'Dropdown Lists' }} />
       <Stack.Screen name="Reminders" component={RemindersScreen} options={{ title: 'Reminders' }} />
       <Stack.Screen name="People" component={PeopleScreen} options={{ title: 'People & calls' }} />
+      <Stack.Screen name="MoneySection" component={MoneySection} options={{ title: 'Money' }} />
       <Stack.Screen name="EditExpense" component={EditExpense} options={{ title: 'Edit Expense' }} />
       <Stack.Screen name="EventForm" component={EventForm} options={({ route }) => ({ title: route.params?.event ? 'Edit Event' : 'Create Event' })} />
       {profile.role === 'admin' ? (

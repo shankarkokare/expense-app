@@ -68,46 +68,46 @@ export default function FarmsScreen({ navigation }) {
       ) : (
         farmRows.map(({ f, current, stage, note, spent }) => {
           const st = STAGE[stage];
+          const openCrop = () => (current ? navigation.navigate('CropDetail', { cropId: current.id }) : f.active ? navigation.navigate('CropForm', { farmId: f.id }) : null);
           return (
-            <TouchableOpacity
+            <View
               key={f.id}
-              activeOpacity={0.85}
-              onPress={() => navigation.navigate('FarmDetail', { farmId: f.id })}
               style={{ flexDirection: 'row', backgroundColor: '#fff', borderRadius: 22, marginBottom: 16, overflow: 'hidden', shadowColor: '#0B3D2A', shadowOpacity: 0.06, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 2, opacity: f.active ? 1 : 0.6 }}
             >
               <View style={{ width: 6, backgroundColor: st.color, borderTopRightRadius: 6, borderBottomRightRadius: 6 }} />
-              <View style={{ flex: 1, padding: 18 }}>
-                <View style={[ui.row, { alignItems: 'flex-start' }]}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={{ fontSize: 16, fontWeight: '800', color: colors.text }} numberOfLines={1}>
-                      {f.name}
-                    </Text>
-                    <Text style={{ fontSize: 12, color: '#9AA39F' }}>
-                      {fmtArea(f.size, f.unit)}
-                      {f.location ? ` · ${f.location}` : ''}
-                      {!f.active ? ' · inactive' : ''}
-                    </Text>
-                  </View>
-                  {current && isAdmin ? (
-                    <Text style={{ fontSize: 17, fontWeight: '800', color: colors.text }}>{money(spent)}</Text>
-                  ) : !current && f.active ? (
-                    <TouchableOpacity onPress={() => navigation.navigate('CropForm', { farmId: f.id })} hitSlop={8}>
-                      <Text style={{ fontSize: 12, fontWeight: '700', color: colors.primary }}>+ Start crop</Text>
-                    </TouchableOpacity>
-                  ) : null}
+              {/* left: the farm */}
+              <TouchableOpacity activeOpacity={0.7} onPress={() => navigation.navigate('FarmDetail', { farmId: f.id })} style={{ width: '42%', padding: 16, paddingRight: 10, justifyContent: 'center' }}>
+                <View style={{ width: 34, height: 34, borderRadius: 11, backgroundColor: '#F0F3F1', alignItems: 'center', justifyContent: 'center', marginBottom: 8 }}>
+                  <Ionicons name="map-outline" size={17} color={colors.text} />
                 </View>
-                <View style={[ui.row, { marginTop: 10 }]}>
-                  <View style={{ width: 30, height: 30, borderRadius: 10, backgroundColor: st.color + '18', alignItems: 'center', justifyContent: 'center', marginRight: 8 }}>
-                    <Ionicons name={current ? 'leaf' : 'map-outline'} size={15} color={st.color} />
-                  </View>
-                  <Text style={{ fontSize: 14, fontWeight: '700', color: colors.text, marginRight: 8 }}>{current ? current.cropName : 'No crop'}</Text>
+                <Text style={{ fontSize: 16, fontWeight: '800', color: colors.text }} numberOfLines={2}>
+                  {f.name}
+                </Text>
+                <Text style={{ fontSize: 12, color: '#9AA39F' }} numberOfLines={2}>
+                  {fmtArea(f.size, f.unit)}
+                  {f.location ? ` · ${f.location}` : ''}
+                  {!f.active ? ' · inactive' : ''}
+                </Text>
+                <Text style={{ fontSize: 11, color: colors.primary, fontWeight: '700', marginTop: 6 }}>Farm details ›</Text>
+              </TouchableOpacity>
+              <View style={{ width: 1, backgroundColor: '#EEF1EF', marginVertical: 14 }} />
+              {/* right: the ongoing crop */}
+              <TouchableOpacity activeOpacity={0.7} onPress={openCrop} style={{ flex: 1, padding: 16, paddingLeft: 14, justifyContent: 'center' }}>
+                <View style={[ui.row, { justifyContent: 'space-between' }]}>
                   <View style={{ backgroundColor: st.color + '14', borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3 }}>
                     <Text style={{ fontSize: 11, fontWeight: '800', color: st.color }}>{st.label}</Text>
                   </View>
+                  {current && isAdmin ? <Text style={{ fontSize: 16, fontWeight: '800', color: colors.text }}>{money(spent)}</Text> : null}
                 </View>
-                <Text style={{ fontSize: 12, color: colors.muted, marginTop: 8 }}>{note}</Text>
-              </View>
-            </TouchableOpacity>
+                <Text style={{ fontSize: 17, fontWeight: '800', color: current ? colors.text : '#9AA39F', marginTop: 10 }} numberOfLines={1}>
+                  {current ? current.cropName : 'No crop'}
+                </Text>
+                <Text style={{ fontSize: 12, color: colors.muted, marginTop: 2 }} numberOfLines={2}>
+                  {note}
+                </Text>
+                <Text style={{ fontSize: 11, color: st.color, fontWeight: '700', marginTop: 6 }}>{current ? 'Crop & expenses ›' : f.active ? '+ Start crop' : ''}</Text>
+              </TouchableOpacity>
+            </View>
           );
         })
       )}

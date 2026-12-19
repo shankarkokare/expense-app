@@ -149,6 +149,8 @@ export default function MoneyBook({ book, profile }) {
         <Chips options={[{ key: 'all', label: 'Everyone' }, ...creators.map(([id, name]) => ({ key: id, label: name, icon: 'person-outline' }))]} value={who} onChange={setWho} />
       ) : null}
 
+      {/* share market: family portfolio first, then invested / withdrawn / profit */}
+      {isShare ? <SharePortfolio entries={scoped} shares={shares} /> : null}
       {isShare && holders.length ? (
         <Chips
           options={[{ key: 'all', label: 'All holders' }, ...holders.map((h) => ({ key: h.id, label: h.name, icon: 'person-circle-outline' })), ...(entries.some((e) => !e.holderId) ? [{ key: '__none', label: 'No holder' }] : [])]}
@@ -157,7 +159,6 @@ export default function MoneyBook({ book, profile }) {
         />
       ) : null}
       <Grid items={tiles} keyExtractor={(t) => t.label} renderItem={(t) => <Tile {...t} />} />
-      {isShare ? <SharePortfolio entries={scoped} shares={shares} /> : null}
       {isShare && scoped.length ? <PdfButton build={async () => shareDoc(scoped, shares, await cachedPrices())} preparedBy={profile.name} /> : null}
 
       {adding ? (

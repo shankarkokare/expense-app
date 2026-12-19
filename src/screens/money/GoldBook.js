@@ -7,7 +7,10 @@ import { Card, Chips, Button, Title, Input, Empty, Loader, Label, styles as ui }
 import DateField from '../../components/DateField';
 import { colors } from '../../theme';
 import { moneyIn, fmtDate, todayISO, isISODate } from '../../utils/format';
-import { PAY_MODES, sortEntries } from '../../utils/moneyBooks';
+import { PAY_MODES as BASE_MODES, sortEntries } from '../../utils/moneyBooks';
+
+// gold can also be paid by card (the shop may add a card charge)
+const PAY_MODES = [...BASE_MODES.slice(0, 2), 'Card', ...BASE_MODES.slice(2)];
 import PdfButton from '../../components/PdfButton';
 import { goldDoc } from '../../utils/moneyPdf';
 
@@ -25,7 +28,17 @@ export const GOLD_CURRENCIES = [
 const r2 = (x) => Math.round(x * 100) / 100;
 const r3 = (x) => Math.round(x * 1000) / 1000;
 const curOf = (e) => e.currency || 'INR';
-const blank = (currency = 'INR') => ({ id: null, date: todayISO(), currency, purity: '22K', grams: '', ratePerGram: '', amount: '', amountEdited: false, ornament: '', shop: '', mode: 'UPI', note: '' });
+const TAX_DEFAULT = { INR: '3', AED: '5' }; // GST in India, VAT in the UAE
+const blank = (currency = 'INR') => ({ id: null, date: todayISO(), currency, purity: '22K', grams: '', ratePerGram: '', making: '', taxPct: TAX_DEFAULT[currency], cardPct: '', amount: '', amountEdited: false, ornament: '', shop: '', mode: 'UPI', note: '' });
+
+// gold value + making + tax (on gold + making) + card charge (on all of it, when paid by card)
+function breakup(f) {
+  const gold = Number(f.grams) > 0 && Number(f.ratePerGram) > 0 ? r2(Number(f.grams) * Number(f.ratePerGram)) : 0;
+  const making = r2(Number(f.making) || 0);
+  const tax = r2(((gold + making) * (Number(f.taxPct) || 0)) / 100);
+  const card = f.mode === 'Card' ? r2(((gold + making + tax) * (Number(f.cardPct) || 0)) / 100) : 0;
+  return { gold, making, tax, card, total: r2(gold + making + tax + card) };
+}
 
 // Gold purchases per currency: date · 24K / 22K · grams · rate per gram · amount · ornaments · shop
 export default function GoldBook({ profile }) {
@@ -44,10 +57,10 @@ export default function GoldBook({ profile }) {
   const upd = (p) =>
     setForm((s0) => {
       const n = { ...(s0 || blank(cur)), ...p };
-      if (!n.amountEdited && ('grams' in p || 'ratePerGram' in p)) {
-        const g = Number(n.grams);
-        const r = Number(n.ratePerGram);
-        n.amount = g > 0 && r > 0 ? String(r2(g * r)) : '';
+      if ('currency' in p && !s0?.id) n.taxPct = TAX_DEFAULT[p.currency] || n.taxPct;
+      if (!n.amountEdited && ['grams', 'ratePerGram', 'making', 'taxPct', 'cardPct', 'mode', 'currency'].some((k) => k in p)) {
+        const b = breakup(n);
+        n.amount = b.gold ? String(b.total) : '';
       }
       return n;
     });
@@ -56,7 +69,8 @@ export default function GoldBook({ profile }) {
   const grams = (list) => r3(list.reduce((t, e) => t + Number(e.grams || 0), 0));
   const spent = (list) => r2(list.reduce((t, e) => t + Number(e.amount || 0), 0));
   const list = sortEntries(entries.filter((e) => filter === 'all' || e.purity === filter));
-  const calc = Number(f.grams) > 0 && Number(f.ratePerGram) > 0 ? r2(Number(f.grams) * Number(f.ratePerGram)) : null;
+  const bk = breakup(f);
+  const calc = bk.gold ? bk.total : null;
   const canEdit = (e) => isAdmin || e.createdBy === profile.id;
 
   const save = async () => {
@@ -77,6 +91,12 @@ export default function GoldBook({ profile }) {
       ratePerGram: r2(Number(f.ratePerGram)),
       ornament: f.ornament.trim(),
       shop: f.shop.trim(),
+      goldValue: bk.gold,
+      makingCharges: bk.making,
+      taxPct: Number(f.taxPct) || 0,
+      taxAmount: bk.tax,
+      cardChargePct: f.mode === 'Card' ? Number(f.cardPct) || 0 : 0,
+      cardCharges: bk.card,
     };
     setBusy(true);
     try {
@@ -101,6 +121,9 @@ export default function GoldBook({ profile }) {
       ratePerGram: String(e.ratePerGram || ''),
       amount: String(e.amount || ''),
       amountEdited: true,
+      making: e.makingCharges ? String(e.makingCharges) : '',
+      taxPct: e.taxPct != null ? String(e.taxPct) : '',
+      cardPct: e.cardChargePct ? String(e.cardChargePct) : '',
       ornament: e.ornament || '',
       shop: e.shop || '',
       mode: e.mode || 'UPI',
@@ -164,17 +187,44 @@ export default function GoldBook({ profile }) {
               <Input label={`Rate per gram (${sym(f.currency)}) *`} value={f.ratePerGram} onChangeText={(v) => upd({ ratePerGram: v })} keyboardType="decimal-pad" />
             </View>
           </View>
+          <View style={ui.row}>
+            <View style={{ flex: 1, marginRight: 6 }}>
+              <Input label={`Making charges (${sym(f.currency)})`} value={f.making} onChangeText={(v) => upd({ making: v })} keyboardType="decimal-pad" placeholder="0" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Input label={f.currency === 'AED' ? 'VAT %' : 'GST / tax %'} value={f.taxPct} onChangeText={(v) => upd({ taxPct: v })} keyboardType="decimal-pad" placeholder="0" />
+            </View>
+          </View>
+          <Label>Paid by</Label>
+          <Chips options={PAY_MODES.map((m) => ({ key: m, label: m }))} value={f.mode} onChange={(v) => upd({ mode: v })} scroll={false} />
+          {f.mode === 'Card' ? (
+            <Input label="Card charges %" value={f.cardPct} onChangeText={(v) => upd({ cardPct: v })} keyboardType="decimal-pad" placeholder="e.g. 1.5" />
+          ) : null}
+          {bk.gold ? (
+            <View style={{ backgroundColor: '#FDF6E3', borderRadius: 14, padding: 12, marginBottom: 12 }}>
+              {[
+                [`Gold ${f.grams} g × ${fmt(f.ratePerGram, f.currency)}`, bk.gold],
+                ['Making charges', bk.making],
+                [`${f.currency === 'AED' ? 'VAT' : 'Tax'} ${Number(f.taxPct) || 0}%`, bk.tax],
+                ...(f.mode === 'Card' ? [[`Card charges ${Number(f.cardPct) || 0}%`, bk.card]] : []),
+              ].map(([l, v]) => (
+                <View key={l} style={[ui.row, { justifyContent: 'space-between', marginBottom: 3 }]}>
+                  <Text style={{ color: GOLD_DARK }}>{l}</Text>
+                  <Text style={{ color: GOLD_DARK, fontWeight: '600' }}>{fmt(v, f.currency)}</Text>
+                </View>
+              ))}
+              <View style={[ui.row, { justifyContent: 'space-between', borderTopWidth: 1, borderTopColor: '#EAD9A8', paddingTop: 6, marginTop: 3 }]}>
+                <Text style={{ color: GOLD_DARK, fontWeight: '800' }}>Total</Text>
+                <Text style={{ color: GOLD_DARK, fontWeight: '800' }}>{fmt(bk.total, f.currency)}</Text>
+              </View>
+            </View>
+          ) : null}
           <Input label={`Amount paid (${sym(f.currency)}) *`} value={f.amount} onChangeText={(v) => upd({ amount: v, amountEdited: true })} keyboardType="decimal-pad" placeholder={calc ? String(calc) : ''} />
-          {calc != null ? (
-            <Text style={{ color: GOLD_DARK, marginTop: -8, marginBottom: 12, fontWeight: '600' }}>
-              {f.grams} g × {fmt(f.ratePerGram, f.currency)} = {fmt(calc, f.currency)}
-              {Math.abs(Number(f.amount) - calc) > 0.009 && Number(f.amount) > 0 ? ` · paid ${fmt(f.amount, f.currency)} (making / tax)` : ''}
-            </Text>
+          {calc != null && Number(f.amount) > 0 && Math.abs(Number(f.amount) - calc) > 0.009 ? (
+            <Text style={{ color: colors.warning, marginTop: -8, marginBottom: 12, fontSize: 12 }}>Paid amount differs from the total above by {fmt(Math.abs(Number(f.amount) - calc), f.currency)}.</Text>
           ) : null}
           <Input label="Ornaments" value={f.ornament} onChangeText={(v) => upd({ ornament: v })} placeholder="e.g. Mangalsutra, 2 rings, coin" />
           <Input label="Shop name" value={f.shop} onChangeText={(v) => upd({ shop: v })} placeholder="e.g. PNG Jewellers" />
-          <Label>Paid by</Label>
-          <Chips options={PAY_MODES.map((m) => ({ key: m, label: m }))} value={f.mode} onChange={(v) => upd({ mode: v })} scroll={false} />
           <Input label="Note" value={f.note} onChangeText={(v) => upd({ note: v })} placeholder="optional" />
           <View style={ui.row}>
             <Button title={f.id ? 'Save changes' : 'Save'} icon="checkmark" loading={busy} onPress={save} style={{ flex: 1, marginRight: 8 }} />
@@ -211,7 +261,7 @@ export default function GoldBook({ profile }) {
                 {e.ornament || 'Gold'}
               </Text>
               <Text style={{ color: colors.muted, fontSize: 11 }} numberOfLines={1}>
-                {e.purity} · {e.grams} g · {fmt(e.ratePerGram, curOf(e))}/g{e.shop ? ` · ${e.shop}` : ''}
+                {e.purity} · {e.grams} g · {fmt(e.ratePerGram, curOf(e))}/g{e.makingCharges ? ` · making ${fmt(e.makingCharges, curOf(e))}` : ''}{e.taxAmount ? ` · tax ${fmt(e.taxAmount, curOf(e))}` : ''}{e.cardCharges ? ` · card ${fmt(e.cardCharges, curOf(e))}` : ''}{e.shop ? ` · ${e.shop}` : ''}
                 {isAdmin && e.createdByName ? ` · by ${e.createdByName}` : ''}
               </Text>
             </View>

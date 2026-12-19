@@ -1273,7 +1273,7 @@ export function watchMoneyEntries(profile, book, cb) {
 // Extra fields kept on personal-expense / received-fund entries
 const MONEY_EXTRA = ['personId', 'recipientUid', 'receivedId', 'receivedLabel', 'payRef', 'upiId', 'fundType', 'fundTypeLabel', 'company', 'month', 'year',
   // share market: account holder · gold: purity, grams, rate per gram, ornaments, shop
-  'holderId', 'holderName', 'purity', 'grams', 'ratePerGram', 'ornament', 'shop', 'currency',
+  'holderId', 'holderName', 'purity', 'grams', 'ratePerGram', 'ornament', 'shop', 'currency', 'goldValue', 'makingCharges', 'taxPct', 'taxAmount', 'cardChargePct', 'cardCharges',
   // share market: which share, how many, at what price
   'shareId', 'shareName', 'symbol', 'qty', 'price'];
 export const addMoneyEntry = (profile, book, e) =>
@@ -1737,6 +1737,48 @@ export function watchReminders(profile, cb) {
     u1();
     u2();
   };
+}
+
+// One reminder for several people (each ticks it off on their own); groupId ties them together for editing
+export async function addReminders(profile, r, people) {
+  const batch = writeBatch(db);
+  const groupId = people.length > 1 ? doc(collection(db, 'reminders')).id : null;
+  people.forEach((p) => {
+    batch.set(doc(collection(db, 'reminders')), {
+      title: r.title.trim(),
+      note: (r.note || '').trim(),
+      date: r.date,
+      time: r.time || '',
+      repeat: r.repeat || 'none',
+      forUid: p.id,
+      forName: p.name,
+      groupId,
+      status: 'open',
+      createdBy: profile.id,
+      createdByName: profile.name,
+      createdByRole: profile.role,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  });
+  return batch.commit();
+}
+
+// Edit what a reminder says / when (all copies of a group reminder are changed together)
+export async function updateReminder(profile, r, patch) {
+  const data = {
+    title: patch.title.trim(),
+    note: (patch.note || '').trim(),
+    date: patch.date,
+    time: patch.time || '',
+    repeat: patch.repeat || 'none',
+    updatedAt: serverTimestamp(),
+  };
+  if (!r.groupId) return updateDoc(doc(db, 'reminders', r.id), data);
+  const snap = await getDocs(query(collection(db, 'reminders'), where('createdBy', '==', profile.id), where('groupId', '==', r.groupId)));
+  const batch = writeBatch(db);
+  snap.docs.forEach((d) => batch.update(d.ref, data));
+  return batch.commit();
 }
 
 export const addReminder = (profile, r) =>

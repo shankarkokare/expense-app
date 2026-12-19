@@ -37,8 +37,6 @@ export default function MoreScreen({ navigation }) {
     <Screen narrow>
       <Row icon="call-outline" color="#1B7F5A" title="Call admin" sub="Voice call, or video on WhatsApp" onPress={() => go('People')} />
       <Row icon="pie-chart-outline" color="#2D6CDF" title="Reports" sub="Spending charts, totals and PDFs" onPress={() => go('Reports')} />
-      {isSup ? <Row icon="swap-horizontal-outline" color="#0E8C8C" title="Settlements & advance" sub="What admin owes you, advance balance" onPress={() => go('Settlements')} /> : null}
-      <Row icon="card-outline" color="#00897B" title="Bank SMS transactions" sub="Debits turned into expenses" badge={bank.filter((t) => t.status === 'pending').length} onPress={() => go('Bank')} />
       {isSup ? <Row icon="list-outline" color="#D98A00" title="Dropdown lists" sub="Items, vendors, share names and more" onPress={() => go('MasterLists')} /> : null}
       <Row icon="person-circle-outline" color={colors.primary} title="My Profile" onPress={() => go('Profile')} />
       <Text style={{ color: colors.muted, fontSize: 12, textAlign: 'center', marginTop: 8 }}>App build {APP_BUILD}</Text>

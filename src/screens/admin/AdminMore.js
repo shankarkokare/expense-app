@@ -50,14 +50,12 @@ export default function AdminMore({ navigation }) {
         onPress={() => navigation.navigate('Settlements')}
       />
       <Row icon="call-outline" color="#1B7F5A" title="People & calls" sub="Call or video call anyone" onPress={() => navigation.navigate('People')} />
-      <Row icon="alarm-outline" color="#5E35B1" title="Reminders" sub="For you, or set for users & supervisors" onPress={() => navigation.navigate('Reminders')} />
       <Row icon="analytics-outline" color="#2D6CDF" title="Insights" sub="Dashboard, spending charts and totals" onPress={() => navigation.navigate('Dashboard')} />
       <Row icon="pie-chart-outline" color="#3949AB" title="Reports" sub="Spending by category, person and month" onPress={() => navigation.navigate('Reports')} />
       <Row icon="wallet-outline" color="#1B7F5A" title="Supervisor funds" sub="Give advances · see balances" onPress={() => navigation.navigate('SupervisorFunds')} />
       <Row icon="people-outline" color={colors.info} title="Users & Supervisors" sub={`${users.length - 1 > 0 ? users.length - 1 : 0} accounts`} badge={pendingUsers} onPress={() => navigation.navigate('Users')} />
       <Row icon="list-outline" color="#D98A00" title="Dropdown lists" sub="Farm types · fertilizers · children · expense items" onPress={() => navigation.navigate('MasterLists')} />
       <Row icon="storefront-outline" color="#7B4DD6" title="Vendors" sub={`${vendors.length} onboarded`} onPress={() => navigation.navigate('Vendors')} />
-      <Row icon="card-outline" color="#00897B" title="Bank SMS transactions" sub="Review & approve" badge={bank.filter((t) => t.status === 'pending').length} onPress={() => navigation.navigate('Bank')} />
       <Row icon="logo-whatsapp" color="#25D366" title="WhatsApp bills to match" badge={inbox.length} onPress={() => navigation.navigate('WhatsAppInbox')} />
       <Row icon="person-circle-outline" color={colors.primary} title="My Profile" onPress={() => navigation.navigate('Profile')} />
       <Text style={{ color: colors.muted, fontSize: 12, textAlign: 'center', marginTop: 8 }}>App build {APP_BUILD}</Text>

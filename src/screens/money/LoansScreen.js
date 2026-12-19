@@ -18,37 +18,40 @@ import { money, todayISO } from '../../utils/format';
 import { computeLoan } from '../../utils/loan';
 
 const SECTIONS = [
-  { key: 'lent', label: 'Money Lent', icon: 'arrow-up-circle', color: LOAN_COLORS.lent, sub: 'Money you gave, to be received back' },
-  { key: 'borrowed', label: 'Money Borrowed', icon: 'arrow-down-circle', color: LOAN_COLORS.borrowed, sub: 'Loans taken, EMIs, repayments' },
-  { key: 'share', label: BOOKS.share.title, icon: 'trending-up', color: BOOKS.share.color, sub: 'Shares, holders & live prices', roles: ['admin', 'supervisor'] },
-  { key: 'gold', label: 'Gold', icon: 'diamond', color: '#C9A227', sub: 'Gold purchases: 24K / 22K, grams, ornaments' },
-  { key: 'personal', label: 'Pocket Money', icon: 'wallet', color: '#C2185B', sub: 'Money given to family & people', adminSub: 'Money given to you' },
-  { key: 'received', label: 'Received Funds', icon: 'cash', color: '#00897B', sub: 'Money received, tallied with payments', adminOnly: true },
-  { key: 'bank', label: 'Bank SMS', icon: 'card', color: '#2D6CDF', sub: 'Bank debit messages → expenses' },
+  { key: 'lent', group: 'money', label: 'Money Lent', icon: 'arrow-up-circle', color: LOAN_COLORS.lent, sub: 'Money you gave, to be received back' },
+  { key: 'borrowed', group: 'money', label: 'Money Borrowed', icon: 'arrow-down-circle', color: LOAN_COLORS.borrowed, sub: 'Loans taken, EMIs, repayments' },
+  { key: 'personal', group: 'money', label: 'Pocket Money', icon: 'wallet', color: '#C2185B', sub: 'Money given to family & people', adminSub: 'Money given to you' },
+  { key: 'received', group: 'money', label: 'Income', icon: 'cash', color: '#00897B', sub: 'Money that came in: repayments, crop sales, rent', adminOnly: true },
+  { key: 'share', group: 'invest', label: BOOKS.share.title, icon: 'trending-up', color: BOOKS.share.color, sub: 'Shares, holders & live prices', roles: ['admin', 'supervisor'] },
+  { key: 'gold', group: 'invest', label: 'Gold', icon: 'diamond', color: '#C9A227', sub: 'Gold in ₹ and AED: grams, purity, ornaments' },
 ];
+export const sectionLabel = (k) => (SECTIONS.find((x) => x.key === k) || {}).label || 'Money';
 
-// "Money" tab: choose what to see; nothing is loaded until a section is picked
-export default function LoansScreen({ navigation, route }) {
+// Money / Investments landing: tiles; each opens on its own page (Back returns here)
+export default function LoansScreen({ navigation, route, group = 'money' }) {
   const { profile } = useAuth();
-  const [section, setSection] = useState(route?.params?.section || null);
-
   const isAdmin = profile.role === 'admin';
-  const sections = SECTIONS.filter((x) => (!x.adminOnly || isAdmin) && (!x.roles || x.roles.includes(profile.role))).map((x) => (x.adminSub && !isAdmin ? { ...x, sub: x.adminSub } : x));
-  const pick = (k) => (k === 'bank' ? navigation.navigate('Bank') : setSection(k));
+  const sections = SECTIONS.filter((x) => x.group === group && (!x.adminOnly || isAdmin) && (!x.roles || x.roles.includes(profile.role))).map((x) =>
+    x.adminSub && !isAdmin ? { ...x, sub: x.adminSub } : x
+  );
+  // a link straight to one section (e.g. from Home)
+  React.useEffect(() => {
+    if (route?.params?.section) navigation.navigate('MoneySection', { section: route.params.section });
+  }, [route?.params?.section]);
+  return <MoneyHome profile={profile} sections={sections} onPick={(k) => navigation.navigate('MoneySection', { section: k })} />;
+}
 
-  if (!section) return <MoneyHome profile={profile} sections={sections} onPick={pick} />;
+export function InvestmentsScreen(props) {
+  return <LoansScreen {...props} group="invest" />;
+}
 
+// One money / investment section on its own page
+export function MoneySection({ navigation, route }) {
+  const { profile } = useAuth();
+  const section = route.params.section;
+  React.useEffect(() => navigation.setOptions({ title: sectionLabel(section) }), [section]);
   return (
     <Screen>
-      <Chips
-        options={sections.filter((x) => x.key !== 'bank').map((x) => ({ key: x.key, label: x.label, icon: x.icon }))}
-        value={section}
-        onChange={setSection}
-      />
-      <TouchableOpacity onPress={() => setSection(null)} style={[ui.row, { marginBottom: 10 }]} hitSlop={8}>
-        <Ionicons name="grid-outline" size={14} color={colors.primary} style={{ marginRight: 4 }} />
-        <Text style={{ color: colors.primary, fontSize: 13 }}>All money sections</Text>
-      </TouchableOpacity>
       {section === 'lent' || section === 'borrowed' ? (
         <LendBorrow key={section} type={section} navigation={navigation} profile={profile} />
       ) : section === 'gold' ? (

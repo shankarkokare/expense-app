@@ -3,7 +3,7 @@ import { View, Text, Alert, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../context/AuthContext';
 import { useReminders, useUsers } from '../../hooks';
-import { addReminder, completeReminder, reopenReminder, deleteReminder } from '../../services/db';
+import { addReminders, updateReminder, completeReminder, reopenReminder, deleteReminder } from '../../services/db';
 import { Screen, Card, Input, Button, Chips, Label, Title, Empty, Loader, Collapsible } from '../../components/ui';
 import Select from '../../components/Select';
 import DateField from '../../components/DateField';
@@ -23,7 +23,7 @@ const timeLabel = (t) => {
   const [h, m] = t.split(':').map(Number);
   return `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
 };
-const blank = () => ({ title: '', note: '', date: todayISO(), time: '', repeat: 'none', forId: null });
+const blank = () => ({ id: null, title: '', note: '', date: todayISO(), time: '', repeat: 'none', forIds: [] });
 
 // when a reminder is due, in words
 export function dueText(r, today = todayISO()) {
@@ -34,7 +34,7 @@ export function dueText(r, today = todayISO()) {
   return { text: `${fmtDate(r.date)}${r.time ? ' · ' + timeLabel(r.time) : ''}`, color: colors.muted };
 }
 
-export function ReminderCard({ r, profile, onDone }) {
+export function ReminderCard({ r, profile, onDone, onEdit }) {
   const due = dueText(r);
   const forOther = r.forUid !== profile.id;
   const fromOther = r.createdBy !== profile.id;
@@ -64,6 +64,11 @@ export function ReminderCard({ r, profile, onDone }) {
           </Text>
         ) : null}
       </View>
+      {onEdit && r.createdBy === profile.id ? (
+        <TouchableOpacity hitSlop={10} onPress={() => onEdit(r)} style={{ marginRight: 12 }} accessibilityLabel="Edit reminder">
+          <Ionicons name="create-outline" size={18} color={colors.primary} />
+        </TouchableOpacity>
+      ) : null}
       {canDelete ? (
         <TouchableOpacity
           hitSlop={10}
@@ -114,19 +119,30 @@ export default function RemindersScreen() {
   const save = async () => {
     if (!f.title.trim()) return Alert.alert('Reminder', 'What should it remind about?');
     if (!isISODate(f.date)) return Alert.alert('Date', 'Choose the date.');
-    const forUser = people.find((p) => p.id === (f.forId || profile.id)) || { id: profile.id, name: profile.name };
     setBusy(true);
     try {
-      await addReminder(profile, { ...f, forUser });
+      if (f.id) {
+        await updateReminder(profile, f.orig, f);
+      } else {
+        const ids = f.forIds.length ? f.forIds : [profile.id];
+        const chosen = ids.map((id) => people.find((p) => p.id === id) || { id: profile.id, name: profile.name });
+        await addReminders(profile, f, chosen);
+        const others = chosen.filter((p) => p.id !== profile.id);
+        if (others.length) Alert.alert('Reminder set', `${others.map((p) => p.name).join(', ')} will see it in their reminders.`);
+      }
       setF(blank());
       setAdding(false);
-      if (forUser.id !== profile.id) Alert.alert('Reminder set', `${forUser.name} will see it in their reminders.`);
     } catch (e) {
       Alert.alert('Error', e.message);
     } finally {
       setBusy(false);
     }
   };
+  const edit = (r) => {
+    setF({ id: r.id, orig: r, title: r.title, note: r.note || '', date: r.date, time: r.time || '', repeat: r.repeat || 'none', forIds: [r.forUid] });
+    setAdding(true);
+  };
+  const toggleFor = (id) => setF((s) => ({ ...s, forIds: s.forIds.includes(id) ? s.forIds.filter((x) => x !== id) : [...s.forIds, id] }));
 
   const section = (title, list, color, icon) =>
     list.length ? (
@@ -138,7 +154,7 @@ export default function RemindersScreen() {
           </Text>
         </View>
         {list.map((r) => (
-          <ReminderCard key={r.id} r={r} profile={profile} />
+          <ReminderCard key={r.id} r={r} profile={profile} onEdit={edit} />
         ))}
       </View>
     ) : null;
@@ -178,16 +194,30 @@ export default function RemindersScreen() {
 
       {adding ? (
         <Card style={{ padding: 18 }}>
-          <Title style={{ marginTop: 0 }}>New reminder</Title>
+          <Title style={{ marginTop: 0 }}>{f.id ? 'Edit reminder' : 'New reminder'}</Title>
           <Input label="Remind about *" value={f.title} onChangeText={set('title')} placeholder="e.g. Pay electricity bill, Call vendor" />
-          {canChoose ? (
-            <Select
-              label="For"
-              value={f.forId || profile.id}
-              options={people.map((p) => ({ key: p.id, label: p.id === profile.id ? `${p.name} (me)` : p.name, icon: p.role === 'supervisor' ? 'briefcase-outline' : p.role === 'admin' ? 'shield-checkmark-outline' : 'person-outline' }))}
-              onChange={set('forId')}
-              searchable={people.length > 7}
-            />
+          {canChoose && !f.id ? (
+            <>
+              <Label>For (tap one or more)</Label>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginBottom: 10 }}>
+                {people.map((p) => {
+                  const on = f.forIds.includes(p.id);
+                  return (
+                    <TouchableOpacity
+                      key={p.id}
+                      onPress={() => toggleFor(p.id)}
+                      activeOpacity={0.8}
+                      style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 20, marginRight: 8, marginBottom: 8, backgroundColor: on ? '#5E35B1' : '#fff', borderWidth: 1.5, borderColor: on ? '#5E35B1' : '#E3E8E5' }}
+                    >
+                      <Ionicons name={on ? 'checkmark-circle' : 'ellipse-outline'} size={16} color={on ? '#fff' : colors.muted} style={{ marginRight: 6 }} />
+                      <Text style={{ color: on ? '#fff' : colors.text, fontWeight: '600' }}>{p.id === profile.id ? 'Me' : p.name}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </>
+          ) : f.id && f.orig && f.orig.forUid !== profile.id ? (
+            <Text style={{ color: colors.muted, marginBottom: 10 }}>For {f.orig.forName}{f.orig.groupId ? ' and others (all copies change)' : ''}</Text>
           ) : null}
           <DateField label="Date" value={f.date} onChange={set('date')} />
           <Label>Time</Label>
@@ -196,12 +226,12 @@ export default function RemindersScreen() {
           <Chips options={REPEATS} value={f.repeat} onChange={set('repeat')} scroll={false} />
           <Input label="Note" value={f.note} onChangeText={set('note')} placeholder="optional" multiline />
           <View style={{ flexDirection: 'row' }}>
-            <Button title="Save Reminder" icon="checkmark" loading={busy} onPress={save} style={{ flex: 1, marginRight: 8 }} />
+            <Button title={f.id ? 'Save changes' : 'Save Reminder'} icon="checkmark" loading={busy} onPress={save} style={{ flex: 1, marginRight: 8 }} />
             <Button title="Cancel" variant="outline" onPress={() => { setAdding(false); setF(blank()); }} style={{ flex: 1 }} />
           </View>
         </Card>
       ) : (
-        <Button title="Add Reminder" icon="add" onPress={() => setAdding(true)} style={{ marginBottom: 14 }} />
+        <Button title="Add Reminder" icon="add" onPress={() => { setF({ ...blank(), forIds: [profile.id] }); setAdding(true); }} style={{ marginBottom: 14 }} />
       )}
 
       {!open.length && !done.length ? (
@@ -213,7 +243,7 @@ export default function RemindersScreen() {
       {done.length ? (
         <Collapsible title="Done" icon="checkmark-done-outline" count={done.length}>
           {done.map((r) => (
-            <ReminderCard key={r.id} r={r} profile={profile} />
+            <ReminderCard key={r.id} r={r} profile={profile} onEdit={edit} />
           ))}
         </Collapsible>
       ) : null}

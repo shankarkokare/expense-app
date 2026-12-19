@@ -242,25 +242,7 @@ export default function VoiceAssistant({ profile }) {
     }
   };
 
-  // When the app opens: first time today → start; later → ask whether to use it
-  useEffect(() => {
-    if (!ready || autoStarted.current) return;
-    autoStarted.current = true;
-    (async () => {
-      if (await isVoiceMuted(profile.id)) return;
-      setLang(await getVoiceLang(profile.id));
-      const first = await isFirstOpenToday(profile.id);
-      await markOpenedToday(profile.id);
-      if (first) setTimeout(() => start({ greet: true }), 900);
-      else {
-        setPrompt(true);
-        setOpen(true);
-      }
-    })();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready]);
-
-  // Header mic / My Profile → ask how to use it
+  // The assistant no longer starts by itself when the app opens: tap Voice on Home to use it
   useEffect(
     () =>
       onOpenAssistant(async () => {
