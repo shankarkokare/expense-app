@@ -1,0 +1,295 @@
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { View, Text, TouchableOpacity, Modal, Vibration, PermissionsAndroid, Platform, Alert } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { RTCPeerConnection, RTCIceCandidate, RTCSessionDescription, RTCView, mediaDevices } from 'react-native-webrtc';
+import { ICE_SERVERS, RING_SECONDS, newCallRef, startCallDoc, setCallStatus, answerCall, watchCall, addCandidate, watchCandidates, watchIncoming } from '../services/calls';
+import { colors } from '../theme';
+
+const CallCtx = createContext({ startCall: () => {} });
+export const useCalls = () => useContext(CallCtx);
+
+const initials = (n) =>
+  (n || '?')
+    .split(' ')
+    .map((w) => w[0])
+    .slice(0, 2)
+    .join('')
+    .toUpperCase();
+const mmss = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+
+async function askPermissions(video) {
+  if (Platform.OS !== 'android') return true;
+  const want = [PermissionsAndroid.PERMISSIONS.RECORD_AUDIO, ...(video ? [PermissionsAndroid.PERMISSIONS.CAMERA] : [])];
+  const res = await PermissionsAndroid.requestMultiple(want);
+  return want.every((p) => res[p] === PermissionsAndroid.RESULTS.GRANTED);
+}
+
+// Holds the call state for the whole app: start calls, ring on incoming ones, show the call screen.
+export default function CallProvider({ profile, children }) {
+  const insets = useSafeAreaInsets();
+  const [call, setCall] = useState(null); // { id, peer:{id,name}, type, role:'caller'|'callee', status }
+  const [incoming, setIncoming] = useState(null);
+  const [local, setLocal] = useState(null);
+  const [remote, setRemote] = useState(null);
+  const [muted, setMuted] = useState(false);
+  const [camOff, setCamOff] = useState(false);
+  const [secs, setSecs] = useState(0);
+  const pc = useRef(null);
+  const unsubs = useRef([]);
+  const ringTimer = useRef(null);
+  const tick = useRef(null);
+  const busy = useRef(false);
+  const localRef = useRef(null);
+
+  // ---- incoming calls ----
+  useEffect(() => {
+    if (!profile) return undefined;
+    return watchIncoming(profile.id, (list) => {
+      const c = list[0];
+      if (!c) return setIncoming(null);
+      if (busy.current) {
+        setCallStatus(c.id, 'busy').catch(() => {});
+        return;
+      }
+      setIncoming(c);
+    });
+  }, [profile?.id]);
+  useEffect(() => {
+    if (incoming) Vibration.vibrate([0, 800, 700], true);
+    else Vibration.cancel();
+    return () => Vibration.cancel();
+  }, [incoming?.id]);
+
+  const cleanup = () => {
+    unsubs.current.forEach((u) => u && u());
+    unsubs.current = [];
+    clearTimeout(ringTimer.current);
+    clearInterval(tick.current);
+    try {
+      localRef.current && localRef.current.getTracks().forEach((t) => t.stop());
+    } catch {}
+    try {
+      pc.current && pc.current.close();
+    } catch {}
+    pc.current = null;
+    localRef.current = null;
+    setLocal(null);
+    setRemote(null);
+    setMuted(false);
+    setCamOff(false);
+    setSecs(0);
+    busy.current = false;
+  };
+
+  const newPeer = (id, mySide, otherSide, stream) => {
+    const p = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+    stream.getTracks().forEach((t) => p.addTrack(t, stream));
+    p.addEventListener('icecandidate', (e) => e.candidate && addCandidate(id, mySide, e.candidate).catch(() => {}));
+    p.addEventListener('track', (e) => e.streams && e.streams[0] && setRemote(e.streams[0]));
+    p.addEventListener('connectionstatechange', () => {
+      if (p.connectionState === 'connected') {
+        setCall((c) => (c ? { ...c, status: 'connected' } : c));
+        clearInterval(tick.current);
+        tick.current = setInterval(() => setSecs((s) => s + 1), 1000);
+      }
+      if (p.connectionState === 'failed') setCall((c) => (c ? { ...c, status: 'failed' } : c));
+    });
+    pc.current = p;
+    // addresses can arrive before the other side's offer/answer is applied: keep them until then
+    const waiting = [];
+    p.flushCandidates = () => waiting.splice(0).forEach((c) => p.addIceCandidate(new RTCIceCandidate(c)).catch(() => {}));
+    unsubs.current.push(
+      watchCandidates(id, otherSide, (c) => (p.remoteDescription ? p.addIceCandidate(new RTCIceCandidate(c)).catch(() => {}) : waiting.push(c)))
+    );
+    return p;
+  };
+
+  const getMedia = async (video) => {
+    const s = await mediaDevices.getUserMedia({ audio: true, video: video ? { facingMode: 'user', frameRate: 24, width: 640, height: 480 } : false });
+    localRef.current = s;
+    setLocal(s);
+    return s;
+  };
+
+  // ---- start a call ----
+  const startCall = async (peer, type = 'voice') => {
+    if (!peer || !peer.id) return Alert.alert('Cannot call', 'This person has not opened the new app yet.');
+    if (peer.id === profile.id) return;
+    if (busy.current) return;
+    if (!(await askPermissions(type === 'video'))) return Alert.alert('Permission needed', 'Allow microphone' + (type === 'video' ? ' and camera' : '') + ' to make calls.');
+    busy.current = true;
+    try {
+      const stream = await getMedia(type === 'video');
+      // the call document must exist before the network addresses are written under it
+      const ref = newCallRef();
+      const p = newPeer(ref.id, 'callerCandidates', 'calleeCandidates', stream);
+      const o = await p.createOffer();
+      await startCallDoc(ref, profile, peer, type, o);
+      await p.setLocalDescription(o);
+      setCall({ id: ref.id, peer, type, role: 'caller', status: 'ringing' });
+      unsubs.current.push(
+        watchCall(ref.id, async (c) => {
+          if (!c) return;
+          if (c.answer && p.signalingState === 'have-local-offer') {
+            await p.setRemoteDescription(new RTCSessionDescription(c.answer)).catch(() => {});
+            p.flushCandidates();
+          }
+          if (['declined', 'ended', 'busy', 'missed'].includes(c.status)) finishRef.current(c.status, false);
+          else if (c.status === 'accepted') setCall((x) => (x && x.status === 'ringing' ? { ...x, status: 'connecting' } : x));
+        })
+      );
+    } catch (e) {
+      cleanup();
+      setCall(null);
+      Alert.alert('Call failed', e.message);
+    }
+  };
+
+  // ---- answer / decline ----
+  const accept = async () => {
+    const c = incoming;
+    if (!c) return;
+    setIncoming(null);
+    if (!(await askPermissions(c.type === 'video'))) {
+      setCallStatus(c.id, 'declined').catch(() => {});
+      return Alert.alert('Permission needed', 'Allow microphone' + (c.type === 'video' ? ' and camera' : '') + ' to answer calls.');
+    }
+    busy.current = true;
+    try {
+      const stream = await getMedia(c.type === 'video');
+      const p = newPeer(c.id, 'calleeCandidates', 'callerCandidates', stream);
+      await p.setRemoteDescription(new RTCSessionDescription(c.offer));
+      p.flushCandidates();
+      const a = await p.createAnswer();
+      await p.setLocalDescription(a);
+      await answerCall(c.id, a);
+      setCall({ id: c.id, peer: { id: c.from, name: c.fromName }, type: c.type, role: 'callee', status: 'connecting' });
+      unsubs.current.push(watchCall(c.id, (x) => x && ['ended', 'cancelled'].includes(x.status) && finishRef.current(x.status, false)));
+    } catch (e) {
+      cleanup();
+      setCall(null);
+      setCallStatus(c.id, 'ended').catch(() => {});
+      Alert.alert('Could not answer', e.message);
+    }
+  };
+  const decline = () => {
+    if (incoming) setCallStatus(incoming.id, 'declined').catch(() => {});
+    setIncoming(null);
+  };
+
+  // ---- end ----
+  const finish = (reason, tellOther = true) => {
+    setCall((c) => {
+      if (c && tellOther) setCallStatus(c.id, c.status === 'ringing' && c.role === 'caller' ? 'cancelled' : 'ended', { endedBy: profile.id, endedAt: Date.now() }).catch(() => {});
+      return null;
+    });
+    cleanup();
+    if (!tellOther && reason && reason !== 'ended') {
+      const msg = { declined: 'Call declined.', busy: 'They are on another call.', missed: 'No answer.' }[reason];
+      if (msg) setTimeout(() => Alert.alert('Call', msg), 200);
+    }
+  };
+
+  const finishRef = useRef(finish);
+  finishRef.current = finish;
+  // the caller gives up after the ring time
+  useEffect(() => {
+    if (!call || call.role !== 'caller' || call.status !== 'ringing') return undefined;
+    const t = setTimeout(() => {
+      setCallStatus(call.id, 'missed').catch(() => {});
+    }, RING_SECONDS * 1000);
+    return () => clearTimeout(t);
+  }, [call?.id, call?.status]);
+
+  const toggleMute = () => {
+    local && local.getAudioTracks().forEach((t) => (t.enabled = muted));
+    setMuted(!muted);
+  };
+  const toggleCam = () => {
+    local && local.getVideoTracks().forEach((t) => (t.enabled = camOff));
+    setCamOff(!camOff);
+  };
+  const flip = () => local && local.getVideoTracks().forEach((t) => t._switchCamera && t._switchCamera());
+
+  const isVideo = call && call.type === 'video';
+  const statusText = !call
+    ? ''
+    : call.status === 'connected'
+    ? mmss(secs)
+    : call.status === 'ringing'
+    ? 'Ringing…'
+    : call.status === 'failed'
+    ? 'Connection lost'
+    : 'Connecting…';
+
+  const Btn = ({ icon, onPress, on, red, label }) => (
+    <View style={{ alignItems: 'center' }}>
+      <TouchableOpacity onPress={onPress} activeOpacity={0.8} style={{ width: red ? 70 : 58, height: red ? 70 : 58, borderRadius: 35, backgroundColor: red ? '#E53935' : on ? '#fff' : 'rgba(255,255,255,0.18)', alignItems: 'center', justifyContent: 'center' }}>
+        <Ionicons name={icon} size={red ? 30 : 24} color={on && !red ? colors.primary : '#fff'} />
+      </TouchableOpacity>
+      {label ? <Text style={{ color: 'rgba(255,255,255,0.85)', fontSize: 11, marginTop: 6 }}>{label}</Text> : null}
+    </View>
+  );
+
+  return (
+    <CallCtx.Provider value={{ startCall }}>
+      {children}
+
+      {/* incoming call */}
+      <Modal visible={!!incoming && !call} animationType="slide" statusBarTranslucent onRequestClose={decline}>
+        <View style={{ flex: 1, backgroundColor: '#0E5E43', alignItems: 'center', paddingTop: insets.top + 80, paddingBottom: insets.bottom + 50 }}>
+          <Text style={{ color: 'rgba(255,255,255,0.85)' }}>
+            Incoming {incoming && incoming.type === 'video' ? 'video' : 'voice'} call · Expense Manager
+          </Text>
+          <View style={{ marginTop: 50, width: 150, height: 150, borderRadius: 75, backgroundColor: '#2D6CDF', alignItems: 'center', justifyContent: 'center', borderWidth: 10, borderColor: 'rgba(255,255,255,0.15)' }}>
+            <Text style={{ color: '#fff', fontSize: 48, fontWeight: '800' }}>{initials(incoming && incoming.fromName)}</Text>
+          </View>
+          <Text style={{ color: '#fff', fontSize: 28, fontWeight: '800', marginTop: 30 }}>{incoming && incoming.fromName}</Text>
+          <View style={{ flex: 1 }} />
+          <View style={{ flexDirection: 'row', width: '70%', justifyContent: 'space-between' }}>
+            <View style={{ alignItems: 'center' }}>
+              <TouchableOpacity onPress={decline} style={{ width: 72, height: 72, borderRadius: 36, backgroundColor: '#E53935', alignItems: 'center', justifyContent: 'center' }}>
+                <Ionicons name="call" size={30} color="#fff" style={{ transform: [{ rotate: '135deg' }] }} />
+              </TouchableOpacity>
+              <Text style={{ color: '#fff', marginTop: 8 }}>Decline</Text>
+            </View>
+            <View style={{ alignItems: 'center' }}>
+              <TouchableOpacity onPress={accept} style={{ width: 72, height: 72, borderRadius: 36, backgroundColor: '#2ECC71', alignItems: 'center', justifyContent: 'center' }}>
+                <Ionicons name={incoming && incoming.type === 'video' ? 'videocam' : 'call'} size={30} color="#fff" />
+              </TouchableOpacity>
+              <Text style={{ color: '#fff', marginTop: 8 }}>Answer</Text>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* in a call */}
+      <Modal visible={!!call} animationType="fade" statusBarTranslucent onRequestClose={() => finish('ended')}>
+        <View style={{ flex: 1, backgroundColor: isVideo ? '#1d2622' : '#0E5E43' }}>
+          {isVideo && remote ? <RTCView streamURL={remote.toURL()} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} objectFit="cover" /> : null}
+          <View style={{ alignItems: 'center', paddingTop: insets.top + (isVideo ? 30 : 80) }}>
+            <Text style={{ color: 'rgba(255,255,255,0.85)', fontSize: 13 }}>{isVideo ? 'Video call' : 'Voice call'} · Expense Manager</Text>
+            {!isVideo || !remote ? (
+              <View style={{ marginTop: 50, width: 150, height: 150, borderRadius: 75, backgroundColor: '#2D6CDF', alignItems: 'center', justifyContent: 'center', borderWidth: 10, borderColor: 'rgba(255,255,255,0.15)' }}>
+                <Text style={{ color: '#fff', fontSize: 48, fontWeight: '800' }}>{initials(call && call.peer.name)}</Text>
+              </View>
+            ) : null}
+            <Text style={{ color: '#fff', fontSize: 26, fontWeight: '800', marginTop: isVideo && remote ? 8 : 30 }}>{call && call.peer.name}</Text>
+            <Text style={{ color: 'rgba(255,255,255,0.85)', marginTop: 4 }}>{statusText}</Text>
+          </View>
+          {isVideo && local && !camOff ? (
+            <RTCView streamURL={local.toURL()} mirror style={{ position: 'absolute', right: 16, top: insets.top + 110, width: 104, height: 150, borderRadius: 16, overflow: 'hidden' }} objectFit="cover" zOrder={1} />
+          ) : null}
+          <View style={{ flex: 1 }} />
+          <View style={{ flexDirection: 'row', justifyContent: 'space-evenly', alignItems: 'flex-end', paddingBottom: insets.bottom + 40, paddingHorizontal: 10 }}>
+            <Btn icon={muted ? 'mic-off' : 'mic'} on={muted} onPress={toggleMute} label={muted ? 'Unmute' : 'Mute'} />
+            {isVideo ? <Btn icon={camOff ? 'videocam-off' : 'videocam'} on={camOff} onPress={toggleCam} label="Camera" /> : null}
+            {isVideo ? <Btn icon="camera-reverse" onPress={flip} label="Flip" /> : null}
+            <Btn icon="call" red onPress={() => finish('ended')} />
+          </View>
+        </View>
+      </Modal>
+    </CallCtx.Provider>
+  );
+}

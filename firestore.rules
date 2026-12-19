@@ -30,6 +30,28 @@ service cloud.firestore {
         && request.resource.data.uid == request.auth.uid;
     }
 
+    // ---- in-app voice / video calls (the "hello" messages only; sound and video go phone to phone) ----
+    match /calls/{callId} {
+      function inCall(d) { return d.from == request.auth.uid || d.to == request.auth.uid; }
+      allow get, list: if approved() && inCall(resource.data);
+      allow create: if approved()
+        && request.resource.data.from == request.auth.uid
+        && request.resource.data.to is string && request.resource.data.to != request.auth.uid
+        && request.resource.data.status == 'ringing'
+        && request.resource.data.type in ['voice', 'video'];
+      allow update: if approved() && inCall(resource.data)
+        && request.resource.data.from == resource.data.from
+        && request.resource.data.to == resource.data.to
+        && request.resource.data.type == resource.data.type
+        && request.resource.data.status in ['ringing', 'accepted', 'declined', 'busy', 'missed', 'cancelled', 'ended'];
+      match /{side}/{c} {
+        allow read: if approved() && side in ['callerCandidates', 'calleeCandidates'] && inCall(get(/databases/$(database)/documents/calls/$(callId)).data);
+        allow create: if approved()
+          && ((side == 'callerCandidates' && get(/databases/$(database)/documents/calls/$(callId)).data.from == request.auth.uid)
+           || (side == 'calleeCandidates' && get(/databases/$(database)/documents/calls/$(callId)).data.to == request.auth.uid));
+      }
+    }
+
     // ---- users ----
     match /users/{uid} {
       allow get: if signedIn() && (request.auth.uid == uid || isAdmin());

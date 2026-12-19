@@ -30,7 +30,7 @@ function Person({ p, i }) {
           {p.phone ? ` · ${p.phone}` : ' · no phone yet'}
         </Text>
       </View>
-      <CallButtons phone={p.phone} name={p.name} />
+      <CallButtons uid={p.id} phone={p.phone} name={p.name} />
     </View>
   );
 }

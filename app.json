@@ -38,7 +38,14 @@
           "faceIDPermission": "Use Face ID to unlock Expense Manager."
         }
       ],
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "@config-plugins/react-native-webrtc",
+        {
+          "cameraPermission": "Allow Expense Manager to use your camera for video calls",
+          "microphonePermission": "Allow Expense Manager to use your microphone for calls"
+        }
+      ]
     ],
     "extra": {
       "eas": {

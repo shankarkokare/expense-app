@@ -223,9 +223,9 @@ export default function HomeScreen({ navigation }) {
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={{ fontWeight: '800', color: colors.text }}>{adminContact.name} · Admin</Text>
-                <Text style={{ fontSize: 12, color: colors.muted }}>Call or video call</Text>
+                <Text style={{ fontSize: 12, color: colors.muted }}>Call or video call in the app</Text>
               </View>
-              <CallButtons phone={adminContact.phone} name={adminContact.name} />
+              <CallButtons uid={adminContact.uid} phone={adminContact.phone} name={adminContact.name} />
             </View>
           ) : null}
 

@@ -10,6 +10,7 @@
     "android:build": "expo run:android"
   },
   "dependencies": {
+    "@config-plugins/react-native-webrtc": "13.0.0",
     "@expo/vector-icons": "~15.0.3",
     "@react-native-async-storage/async-storage": "2.2.0",
     "@react-native-community/datetimepicker": "8.4.4",
@@ -36,7 +37,8 @@
     "react-native": "0.81.5",
     "react-native-safe-area-context": "~5.6.0",
     "react-native-screens": "~4.16.0",
-    "react-native-svg": "15.12.1"
+    "react-native-svg": "15.12.1",
+    "react-native-webrtc": "124.0.6"
   },
   "devDependencies": {
     "@babel/core": "^7.25.0",

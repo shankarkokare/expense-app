@@ -52,7 +52,7 @@ const STAT = {
 };
 
 // One request as a chat bubble from the person who raised it
-function Bubble({ e, phone, onOpen }) {
+function Bubble({ e, phone, uid, onOpen }) {
   const cat = catOf(e.category);
   const d = toDate(e.createdAt);
   const st = STAT[e.status];
@@ -68,7 +68,7 @@ function Bubble({ e, phone, onOpen }) {
           <Text style={{ fontSize: 11, color: '#9AA39F', flex: 1 }} numberOfLines={1}>
             <Text style={{ color: '#5B6660', fontWeight: '700' }}>{who}</Text> · {ago(d)}
           </Text>
-          <CallButtons phone={phone} name={who} size={24} />
+          <CallButtons uid={uid} phone={phone} name={who} size={24} />
         </View>
         <TouchableOpacity
           activeOpacity={0.85}
@@ -164,7 +164,7 @@ export default function AdminRequests({ navigation }) {
                   <View style={{ flex: 1, height: 1, backgroundColor: '#E3E8E5' }} />
                 </View>
                 {g.items.map((e) => (
-                  <Bubble key={e.id} e={e} phone={phoneOf(e.status === 'review' ? e.supervisorId : e.requestedBy)} onOpen={() => open(e)} />
+                  <Bubble key={e.id} e={e} phone={phoneOf(e.status === 'review' ? e.supervisorId : e.requestedBy)} uid={e.status === 'review' ? e.supervisorId : e.requestedBy} onOpen={() => open(e)} />
                 ))}
               </View>
             ))

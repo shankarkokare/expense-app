@@ -33,6 +33,7 @@ import ReportsScreen from '../screens/common/ReportsScreen';
 import HomeScreen from '../screens/common/HomeScreen';
 import RemindersScreen from '../screens/common/RemindersScreen';
 import AppLock from '../components/AppLock';
+import CallProvider from '../components/CallProvider';
 import PeopleScreen from '../screens/common/PeopleScreen';
 import ReminderAlert from '../components/ReminderAlert';
 
@@ -159,7 +160,7 @@ export default function RootNavigator() {
 
   const mainPages = MAIN_BY_ROLE[profile.role] || MAIN_BY_ROLE.user;
   return (
-    <>
+    <CallProvider profile={profile}>
       <SmsAutoSync profile={profile} />
       <EmiReminder profile={profile} />
       <VoiceAssistant profile={profile} />
@@ -213,6 +214,6 @@ export default function RootNavigator() {
         <Stack.Screen name="Settlements" component={SupervisorSettlements} options={{ title: profile.role === 'supervisor' ? 'Settlements & advance' : 'Settlements' }} />
       )}
       </Stack.Navigator>
-    </>
+    </CallProvider>
   );
 }
