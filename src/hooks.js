@@ -19,6 +19,7 @@ export const useExpenses = (profile) =>
   useLive((cb) => api.watchExpenses(profile, cb), [profile?.id, profile?.role], !!profile);
 export const useExpense = (id) => useLive((cb) => api.watchExpense(id, cb), [id], !!id);
 export const useUsers = (enabled = true) => useLive((cb) => api.watchUsers(cb), [], enabled);
+export const useAdminContact = (enabled = true) => useLive((cb) => api.watchAdminContact(cb), [], enabled);
 export const useVendors = () => useLive((cb) => api.watchVendors(cb), []);
 export const useVendor = (id) => useLive((cb) => api.watchVendor(id, cb), [id], !!id);
 export const useFarms = () => useLive((cb) => api.watchFarms(cb), []);

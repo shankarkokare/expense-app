@@ -110,6 +110,11 @@ export const setSupervisorUsers = (supervisorId, users) =>
 
 export const updateMyProfile = (uid, { name, phone, upiId }) => updateDoc(doc(db, 'users', uid), { name, phone, upiId: (upiId || '').trim() });
 
+// ---------- calling: admin's contact for everyone ----------
+export const publishAdminContact = (admin) =>
+  setDoc(doc(db, 'meta', 'adminContact'), { uid: admin.id, name: admin.name || 'Admin', phone: (admin.phone || '').trim(), updatedAt: serverTimestamp() });
+export const watchAdminContact = (cb) => listenDoc(doc(db, 'meta', 'adminContact'), cb);
+
 // ---------- vendors (admin onboards) ----------
 export const watchVendors = (cb) => listen(collection(db, 'vendors'), cb);
 export const watchVendor = (id, cb) => listenDoc(doc(db, 'vendors', id), cb);
@@ -313,6 +318,20 @@ export async function createExpense(profile, d) {
     updatedAt: serverTimestamp(),
     history: [hist(d.forUser ? `Request raised by ${profile.name} on behalf of ${d.forUser.name}` : 'Request created', profile)],
   };
+  // Supervisor already paid: it goes straight to "Paid · admin to review"
+  if (d.paid && profile.role === 'supervisor') {
+    Object.assign(data, {
+      status: 'review',
+      supervisorId: profile.id,
+      supervisorName: profile.name,
+      paidAmount: Number(d.paid.amount),
+      paymentMode: d.paid.mode,
+      paymentRef: (d.paid.ref || '').trim(),
+      paidOn: d.paid.date || d.expenseDate,
+      processedAt: serverTimestamp(),
+    });
+    data.history.push(hist(`Already paid by ${profile.name} (${d.paid.mode}) · waiting for admin review`, profile));
+  }
   const keyId = await assertNoDuplicate(data, profile);
   const ref = doc(collection(db, 'expenses'));
   const batch = writeBatch(db);
@@ -435,6 +454,47 @@ export const adminProcessExpense = (id, admin, { paidAmount, paymentMode, paymen
     updatedAt: serverTimestamp(),
     history: arrayUnion(hist(`Approved & paid by admin (${paymentMode})`, admin, note)),
   });
+
+// Admin reviews an expense the supervisor already paid.
+//   how 'later'   → Paid · To Settle (reimburse later from Settlements)
+//   how 'advance' → Settled now, deducted from the supervisor's advance (same batch)
+export async function reviewPaidExpense(e, admin, how, note) {
+  const ref = doc(db, 'expenses', e.id);
+  if (how !== 'advance') {
+    return updateDoc(ref, {
+      status: 'processed',
+      fundingMode: 'postfund',
+      reviewedAt: serverTimestamp(),
+      adminNote: note || '',
+      updatedAt: serverTimestamp(),
+      history: arrayUnion(hist('Reviewed by admin · settle later', admin, note)),
+    });
+  }
+  const batch = writeBatch(db);
+  batch.update(ref, {
+    status: 'settled',
+    fundingMode: 'prefund',
+    reviewedAt: serverTimestamp(),
+    settledAt: serverTimestamp(),
+    adminNote: note || '',
+    updatedAt: serverTimestamp(),
+    history: arrayUnion(hist(`Reviewed by admin · settled from ${e.supervisorName}'s advance`, admin, note)),
+  });
+  batch.set(doc(db, 'fundTxns', `exp_${e.id}`), {
+    type: 'spend',
+    amount: Number(e.paidAmount),
+    supervisorId: e.supervisorId,
+    supervisorName: e.supervisorName,
+    expenseId: e.id,
+    note: note || 'Reviewed by admin',
+    mode: e.paymentMode || '',
+    by: admin.id,
+    byName: admin.name,
+    at: Date.now(),
+    createdAt: serverTimestamp(),
+  });
+  return batch.commit();
+}
 
 // Admin asks the requester for more details; request goes back to them
 export const requestExpenseInfo = (id, admin, question) =>
@@ -1213,7 +1273,7 @@ export function watchMoneyEntries(profile, book, cb) {
 // Extra fields kept on personal-expense / received-fund entries
 const MONEY_EXTRA = ['personId', 'recipientUid', 'receivedId', 'receivedLabel', 'payRef', 'upiId', 'fundType', 'fundTypeLabel', 'company', 'month', 'year',
   // share market: account holder · gold: purity, grams, rate per gram, ornaments, shop
-  'holderId', 'holderName', 'purity', 'grams', 'ratePerGram', 'ornament', 'shop',
+  'holderId', 'holderName', 'purity', 'grams', 'ratePerGram', 'ornament', 'shop', 'currency',
   // share market: which share, how many, at what price
   'shareId', 'shareName', 'symbol', 'qty', 'price'];
 export const addMoneyEntry = (profile, book, e) =>
@@ -1231,6 +1291,19 @@ export const addMoneyEntry = (profile, book, e) =>
     createdAt: serverTimestamp(),
   });
 export const deleteMoneyEntry = (id) => deleteDoc(doc(db, 'moneyEntries', id));
+// Edit an entry (admin, or whoever created it); who created it never changes
+export const updateMoneyEntry = (id, profile, e) =>
+  updateDoc(doc(db, 'moneyEntries', id), {
+    amount: Number(e.amount),
+    date: e.date,
+    party: (e.party || '').trim(),
+    mode: e.mode || '',
+    note: (e.note || '').trim(),
+    ...Object.fromEntries(MONEY_EXTRA.filter((k) => e[k] !== undefined).map((k) => [k, e[k] === '' ? null : e[k]])),
+    editedBy: profile.id,
+    editedByName: profile.name,
+    updatedAt: serverTimestamp(),
+  });
 
 // ---------- events (marriage, function, trip…) ----------
 // Admin creates events and grants access (members). Only members can add expenses to an event.

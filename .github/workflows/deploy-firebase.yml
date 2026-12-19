@@ -1,0 +1,73 @@
+# Publishes the Firestore rules and the email-code (OTP) login service to Firebase,
+# so nobody has to paste rules by hand. Runs when rules or server code change, or by hand.
+#
+# Needs these GitHub secrets (Settings → Secrets and variables → Actions):
+#   FIREBASE_SERVICE_ACCOUNT  the JSON key of a Firebase service account (full text)
+#   SMTP_USER                 the Gmail address that sends the login codes
+#   SMTP_PASS                 that Gmail's 16-letter App Password
+# Without FIREBASE_SERVICE_ACCOUNT the job just skips. Email codes also need the
+# Firebase project on the Blaze (pay-as-you-go) plan.
+name: Publish Firebase rules & login codes
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - firestore.rules
+      - storage.rules
+      - functions/**
+      - .github/workflows/deploy-firebase.yml
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+      SMTP_USER: ${{ secrets.SMTP_USER }}
+      SMTP_PASS: ${{ secrets.SMTP_PASS }}
+      PROJECT: expense-manager-bbadd
+    steps:
+      - name: Check the key is there
+        id: key
+        run: |
+          if [ -z "$SA" ]; then
+            echo "FIREBASE_SERVICE_ACCOUNT is not set, so nothing is published."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v5
+        if: steps.key.outputs.ok == 'true'
+
+      - uses: actions/setup-node@v5
+        if: steps.key.outputs.ok == 'true'
+        with:
+          node-version: 22
+
+      - name: Sign in to Firebase
+        if: steps.key.outputs.ok == 'true'
+        run: |
+          printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
+          echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/sa.json" >> "$GITHUB_ENV"
+          npm install -g firebase-tools@14 >/dev/null 2>&1
+
+      - name: Publish Firestore rules
+        if: steps.key.outputs.ok == 'true'
+        run: firebase deploy --only firestore:rules --project "$PROJECT" --non-interactive
+
+      - name: Publish Storage rules (skipped if Storage is off)
+        if: steps.key.outputs.ok == 'true'
+        continue-on-error: true
+        run: firebase deploy --only storage --project "$PROJECT" --non-interactive
+
+      - name: Publish the email-code login service
+        if: steps.key.outputs.ok == 'true' && env.SMTP_USER != '' && env.SMTP_PASS != ''
+        run: |
+          cd functions && npm install --no-audit --no-fund && cd ..
+          printf 'SMTP_USER=%s\n' "$SMTP_USER" > functions/.env
+          printf '%s' "$SMTP_PASS" | firebase functions:secrets:set SMTP_PASS --data-file - --project "$PROJECT" --non-interactive --force
+          firebase deploy --project "$PROJECT" --non-interactive --force \
+            --only functions:requestLoginOtp,functions:loginWithOtp,functions:sendEmailOtp,functions:verifyEmailOtp,functions:requestPasswordResetOtp,functions:resetPasswordWithOtp

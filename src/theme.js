@@ -42,6 +42,7 @@ export const STATUS = {
   approved: { label: 'Approved', color: '#2D6CDF' },
   processing: { label: 'Processing', color: '#7B4DD6' },
   partial: { label: 'Partial Paid · Pending', color: '#E65100' }, // part of the amount paid, balance still due
+  review: { label: 'Paid by supervisor · Review', color: '#8E44AD' }, // supervisor already paid; admin reviews
   processed: { label: 'Paid · To Settle', color: '#0E8C8C' },
   settled: { label: 'Settled', color: '#1B7F5A' },
   paid: { label: 'Paid', color: '#00897B' }, // paid directly by admin, or from an approved bank SMS

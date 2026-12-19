@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, Alert, TouchableOpacity, BackHandler, PanResponder } from 'react-native';
-import SlideButton, { StepCircles } from '../../components/SlideButton';
+import { StepCircles } from '../../components/SlideButton';
+import StepArrow from '../../components/StepArrow';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../context/AuthContext';
 import { useVendors, useExpenses, useEvents, useUsers, useCrops } from '../../hooks';
@@ -42,6 +43,9 @@ export default function NewRequest({ navigation, route }) {
   const [bills, setBills] = useState([]); // local files, uploaded on submit
   const [progress, setProgress] = useState('');
   const set = (k) => (v) => setF((s) => ({ ...s, [k]: v }));
+  const [supPaid, setSupPaid] = useState(false); // supervisor already paid this expense
+  const [payAmt, setPayAmt] = useState('');
+  const [payRef, setPayRef] = useState('');
   const [step, setStep] = useState(1);
   const [reached, setReached] = useState(1);
 
@@ -91,7 +95,7 @@ export default function NewRequest({ navigation, route }) {
   const childNames = [...new Set((myExpenses || []).map((e) => e.childName).filter(Boolean))].slice(0, 8);
 
   const submit = async () => {
-    for (let k = 1; k <= 4; k++) {
+    for (let k = 1; k <= 5; k++) {
       const err = stepError(k);
       if (err) {
         setStep(k);
@@ -117,6 +121,7 @@ export default function NewRequest({ navigation, route }) {
         crops,
         items,
         forUser,
+        paid: isSup && supPaid ? { amount: Number(payAmt) > 0 ? Number(payAmt) : total, mode: payMode, ref: payRef, date: f.expenseDate } : null,
         amount: total,
         // amount filled in when paid (insecticide, or "text" items like stationery)
         amountPending: !(total > 0),
@@ -139,12 +144,17 @@ export default function NewRequest({ navigation, route }) {
       }
       setF(blank(isAdmin ? 'personal' : fixedEventId ? 'event' : fixedCropId ? 'farm' : 'home', fixedCrop || null));
       setBills([]);
+      setSupPaid(false);
+      setPayAmt('');
+      setPayRef('');
       setStep(1);
       setReached(1);
       const okMsg = isAdmin
         ? how === 'paid'
           ? 'Expense added.'
           : 'Expense added and sent to the supervisor.'
+        : isSup && supPaid
+        ? 'Saved as paid. The admin will review it and settle with you.'
         : 'Your request has been sent to the admin for approval.';
       Alert.alert('Submitted', failed ? `${okMsg} But ${failed} bill(s) failed to upload. Open the expense to try again.` : okMsg);
       if (navigation.canGoBack()) navigation.goBack();
@@ -164,7 +174,8 @@ export default function NewRequest({ navigation, route }) {
 
   // ---------- step by step ----------
   const STEPS = [
-    { key: 'cat', label: 'Category', icon: 'apps' },
+    { key: 'cat', label: 'Type', icon: 'apps' },
+    { key: 'for', label: 'For', icon: 'location' },
     { key: 'amt', label: 'Amount', icon: 'calculator' },
     { key: 'det', label: 'Details', icon: 'create' },
     { key: 'bill', label: isAdmin ? 'Bill & pay' : 'Bill', icon: 'camera' },
@@ -172,17 +183,21 @@ export default function NewRequest({ navigation, route }) {
   ];
   // why a step can't be left yet (null = fine)
   const stepError = (n, st = f) => {
-    if (n === 1) {
+    if (n === 1) return null;
+    if (n === 2) {
       if (st.category === 'event' && !(fixedEvent || st.event)) return ['Event', 'Choose the event.'];
       const t = typeFieldsError(st, typeLists);
       return t ? ['Missing detail', t] : null;
     }
-    if (n === 2) {
+    if (n === 3) {
       const l = sectionsError(st.sections, { itemWord, mode, manualTotal: st.manualTotal });
       return l ? ['Missing detail', l] : null;
     }
-    if (n === 3) return /^\d{4}-\d{2}-\d{2}$/.test(st.expenseDate) ? null : ['Invalid date', 'Choose the expense date.'];
-    if (n === 4) return isAdmin && how === 'assign' && !supId ? ['Supervisor', 'Choose a supervisor to process this expense.'] : null;
+    if (n === 4) return /^\d{4}-\d{2}-\d{2}$/.test(st.expenseDate) ? null : ['Invalid date', 'Choose the expense date.'];
+    if (n === 5) {
+      if (isAdmin && how === 'assign' && !supId) return ['Supervisor', 'Choose a supervisor to process this expense.'];
+      if (isSup && supPaid && !(Number(payAmt || total) > 0)) return ['Amount paid', 'Enter the amount you paid.'];
+    }
     return null;
   };
   const goStep = (n) => {
@@ -199,12 +214,13 @@ export default function NewRequest({ navigation, route }) {
     setStep(n);
     setReached((r) => Math.max(r, n));
   };
-  // Tapping a tile moves on by itself when nothing else is needed on step 1
+  // Tapping a tile moves on to "Expense for"
   const pickCategory = (c) => {
     changeCategory(c);
-    const next = { ...f, ...clearTypeFields, category: c, event: c === 'event' || c === 'personal' ? f.event : null };
-    const needsMore = c === 'event' || (c === 'personal' && !fixedEvent && openEvents.length) || typeFieldsError(next, typeLists);
-    if (!needsMore) setTimeout(() => goStep(2), 180);
+    setTimeout(() => {
+      setStep(2);
+      setReached((r) => Math.max(r, 2));
+    }, 160);
   };
 
   // Phone back button: one step back first
@@ -237,7 +253,7 @@ export default function NewRequest({ navigation, route }) {
   const items = flattenItems(f.sections, mode);
   const totalText = !total && (cfg.mode === 'pumps' || cfg.mode === 'text') ? 'As per bill' : money(total);
   const forName = isSup && forUserId !== '__me' ? (normalUsers.find((u) => u.id === forUserId) || {}).name : 'Myself';
-  const HEAD = ['What is it for?', cfg.title || 'How much?', 'A few details', isAdmin ? 'Bill & payment' : 'Bill or quotation', 'Check and submit'];
+  const HEAD = ['What type of expense?', 'Expense for?', cfg.title || 'How much?', 'A few details', isAdmin || isSup ? 'Bill & payment' : 'Bill or quotation', 'Check and submit'];
 
   const catPill = (
     <View style={[ui.row, { alignSelf: 'flex-start', backgroundColor: cat.color + '18', borderRadius: 14, paddingHorizontal: 10, paddingVertical: 5, marginBottom: 14 }]}>
@@ -246,7 +262,7 @@ export default function NewRequest({ navigation, route }) {
         {cat.label}
         {f.subTypeLabel ? ` · ${f.subTypeLabel}` : ''}
         {event ? ` · ${event.name}` : ''}
-        {total > 0 && step > 2 ? ` · ${money(total)}` : ''}
+        {total > 0 && step > 3 ? ` · ${money(total)}` : ''}
       </Text>
     </View>
   );
@@ -261,18 +277,20 @@ export default function NewRequest({ navigation, route }) {
     </TouchableOpacity>
   );
 
-  const footer = (
-    <View>
-      <Text style={{ textAlign: 'center', color: colors.muted, fontSize: 12, marginBottom: 8 }}>
-        {step === 1 ? 'Tap a tile to go on · swipe the page between steps' : 'Swipe the page to move between steps'}
-      </Text>
-      {step < STEPS.length ? (
-        <SlideButton key={`s${step}`} label={`Slide for ${STEPS[step].label.toLowerCase()}`} onComplete={() => goStep(step + 1)} />
-      ) : (
-        <SlideButton key="submit" final busy={busy} label={busy && progress ? progress : isAdmin ? 'Slide to add expense' : 'Slide to submit'} onComplete={submit} />
-      )}
-    </View>
-  );
+  const footer =
+    step === 1 ? (
+      <Text style={{ textAlign: 'center', color: colors.muted, fontSize: 12, paddingVertical: 8 }}>Tap a type to go on · swipe the page between steps</Text>
+    ) : (
+      <StepArrow
+        done={step - 1}
+        total={STEPS.length}
+        next={step < STEPS.length ? STEPS[step].label : ''}
+        final={step === STEPS.length}
+        busy={busy}
+        label={busy && progress ? progress : undefined}
+        onPress={step < STEPS.length ? () => goStep(step + 1) : submit}
+      />
+    );
 
   return (
     <View style={{ flex: 1 }} {...swipe.panHandlers}>
@@ -282,7 +300,28 @@ export default function NewRequest({ navigation, route }) {
 
         {step === 1 ? (
           <>
-            <Text style={{ color: colors.muted, marginBottom: 16 }}>Pick one. It moves on by itself.</Text>
+            <Text style={{ color: colors.muted, marginBottom: 16 }}>Tap one to go on.</Text>
+            <CategoryTiles
+              inset={32}
+              small
+              options={
+                isAdmin
+                  ? CATEGORIES.filter((c) => c.key === 'personal') // admin raises only personal expenses
+                  : fixedEvent
+                  ? CATEGORIES.filter((c) => c.key === 'event')
+                  : fixedCrop
+                  ? CATEGORIES.filter((c) => c.key === 'farm')
+                  : CATEGORIES.filter((c) => c.key !== 'event' || openEvents.length)
+              }
+              value={f.category}
+              onChange={pickCategory}
+            />
+          </>
+        ) : null}
+
+        {step === 2 ? (
+          <>
+            {catPill}
             {fixedEvent || fixedCrop ? (
               <View style={[ui.row, { backgroundColor: colors.primaryLight, padding: 12, borderRadius: 14, marginBottom: 12 }]}>
                 <Ionicons name={fixedEvent ? typeIcon(fixedEvent) : 'leaf'} size={18} color={colors.primaryDark} style={{ marginRight: 8 }} />
@@ -299,20 +338,6 @@ export default function NewRequest({ navigation, route }) {
                 onChange={setForUserId}
               />
             ) : null}
-            <CategoryTiles
-              inset={32}
-              options={
-                isAdmin
-                  ? CATEGORIES.filter((c) => c.key === 'personal') // admin raises only personal expenses
-                  : fixedEvent
-                  ? CATEGORIES.filter((c) => c.key === 'event')
-                  : fixedCrop
-                  ? CATEGORIES.filter((c) => c.key === 'farm')
-                  : CATEGORIES.filter((c) => c.key !== 'event' || openEvents.length)
-              }
-              value={f.category}
-              onChange={pickCategory}
-            />
             {f.category === 'personal' && !fixedEvent && openEvents.length ? (
               <Select
                 label="Link to an event (optional)"
@@ -335,7 +360,7 @@ export default function NewRequest({ navigation, route }) {
           </>
         ) : null}
 
-        {step === 2 ? (
+        {step === 3 ? (
           <>
             {catPill}
             {cfg.subtitle ? <Text style={{ color: colors.muted, marginBottom: 12 }}>{cfg.subtitle}</Text> : null}
@@ -361,7 +386,7 @@ export default function NewRequest({ navigation, route }) {
           </>
         ) : null}
 
-        {step === 3 ? (
+        {step === 4 ? (
           <>
             {catPill}
             <View style={ui.card}>
@@ -381,7 +406,7 @@ export default function NewRequest({ navigation, route }) {
           </>
         ) : null}
 
-        {step === 4 ? (
+        {step === 5 ? (
           <>
             {catPill}
             <View style={ui.card}>
@@ -415,11 +440,34 @@ export default function NewRequest({ navigation, route }) {
                   />
                 )}
               </View>
+            ) : isSup ? (
+              <View style={ui.card}>
+                <Text style={{ fontSize: 15, fontWeight: '700', color: colors.text, marginBottom: 10 }}>Payment</Text>
+                <Chips
+                  options={[
+                    { key: 'no', label: 'Not paid yet', icon: 'time-outline' },
+                    { key: 'yes', label: 'I already paid', icon: 'checkmark-done-outline' },
+                  ]}
+                  value={supPaid ? 'yes' : 'no'}
+                  onChange={(k) => setSupPaid(k === 'yes')}
+                  scroll={false}
+                />
+                {supPaid ? (
+                  <>
+                    <Input label="Amount paid (₹)" value={payAmt} onChangeText={setPayAmt} keyboardType="decimal-pad" placeholder={total > 0 ? String(total) : 'Amount'} />
+                    <Chips options={PAYMENT_MODES.map((m) => ({ key: m, label: m }))} value={payMode} onChange={setPayMode} scroll={false} />
+                    <Input label="UTR / transaction no. (optional)" value={payRef} onChangeText={setPayRef} />
+                    <Text style={{ color: colors.muted, fontSize: 12 }}>
+                      It goes to the admin as "Paid · review". After review, the admin settles it from your advance or later in Settlements.
+                    </Text>
+                  </>
+                ) : null}
+              </View>
             ) : null}
           </>
         ) : null}
 
-        {step === 5 ? (
+        {step === 6 ? (
           <>
             <View style={{ backgroundColor: cat.color, borderRadius: 22, padding: 18, marginBottom: 12, overflow: 'hidden' }}>
               <View style={{ position: 'absolute', right: -30, top: -40, width: 130, height: 130, borderRadius: 65, backgroundColor: 'rgba(255,255,255,0.12)' }} />
@@ -439,18 +487,19 @@ export default function NewRequest({ navigation, route }) {
             </View>
             <View style={[ui.card, { paddingVertical: 4 }]}>
               <ReviewLine
-                n={2}
+                n={3}
                 label="Items"
                 value={items.length ? `${items[0].itemName || 'Item'}${items[0].quantity && items[0].rate ? ` · ${items[0].quantity}${items[0].unit ? ' ' + items[0].unit : ''} × ${money(items[0].rate)}` : items[0].amount ? ` · ${money(items[0].amount)}` : ''}` : totalText}
                 sub={items.length > 1 ? `+ ${items.length - 1} more` : null}
               />
-              <ReviewLine n={3} label="Date" value={fmtDate(f.expenseDate)} />
-              {f.vendor ? <ReviewLine n={3} label="Vendor" value={f.vendor.name} /> : null}
-              {event ? <ReviewLine n={1} label="Event" value={event.name} /> : null}
-              <ReviewLine n={1} label="For" value={forName} />
-              {f.description ? <ReviewLine n={3} label="Details" value={f.description} /> : null}
-              <ReviewLine n={4} label="Bill" value={bills.length ? `${bills.length} file${bills.length === 1 ? '' : 's'}` : 'None'} last={!isAdmin} />
-              {isAdmin ? <ReviewLine n={4} label="Payment" value={how === 'paid' ? `Paid · ${payMode}` : `Supervisor: ${(supervisors.find((x) => x.id === supId) || {}).name || '—'}`} last /> : null}
+              <ReviewLine n={4} label="Date" value={fmtDate(f.expenseDate)} />
+              {f.vendor ? <ReviewLine n={4} label="Vendor" value={f.vendor.name} /> : null}
+              {event ? <ReviewLine n={2} label="Event" value={event.name} /> : null}
+              <ReviewLine n={2} label="For" value={forName} />
+              {f.description ? <ReviewLine n={4} label="Details" value={f.description} /> : null}
+              <ReviewLine n={5} label="Bill" value={bills.length ? `${bills.length} file${bills.length === 1 ? '' : 's'}` : 'None'} last={!isAdmin && !isSup} />
+              {isSup ? <ReviewLine n={5} label="Payment" value={supPaid ? `Paid ${money(Number(payAmt) > 0 ? Number(payAmt) : total)} · ${payMode}` : 'Not paid yet'} last={!isAdmin} /> : null}
+              {isAdmin ? <ReviewLine n={5} label="Payment" value={how === 'paid' ? `Paid · ${payMode}` : `Supervisor: ${(supervisors.find((x) => x.id === supId) || {}).name || '—'}`} last /> : null}
             </View>
             <Text style={{ textAlign: 'center', color: colors.muted, fontSize: 12 }}>Tap any line to change it</Text>
           </>

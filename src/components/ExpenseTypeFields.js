@@ -1,5 +1,6 @@
 import React from 'react';
-import { Text } from 'react-native';
+import { View, Text, TouchableOpacity } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useMasterItems } from '../hooks';
 import { Chips, Label } from './ui';
 import Select from './Select';
@@ -137,14 +138,12 @@ export default function ExpenseTypeFields({ f, setF }) {
   if (f.category === 'farm') {
     return (
       <>
-        <Label>Farm expense type *</Label>
-        <Chips
+        <ForTiles
           options={lists.farmTypes}
           value={f.subType}
           onChange={(k) =>
             patch({ subType: k, subTypeLabel: lists.farmTypes.find((t) => t.key === k).label, ...(k !== 'fertilizer' ? { fertilizerId: null, fertilizerName: null } : {}) })
           }
-          scroll={false}
         />
       </>
     );
@@ -152,18 +151,39 @@ export default function ExpenseTypeFields({ f, setF }) {
   return null;
 }
 
-// "Expense for" dropdown from the admin's expense items (+ Something else)
+// "Expense for" as tiles (2 per row); a long list falls back to a searchable dropdown
+const FOR_COLORS = ['#1B7F5A', '#E8710A', '#6D4C41', '#C0392B', '#7CB342', '#0288D1', '#7B4DD6', '#D98A00', '#2D6CDF', '#C2185B'];
+export function ForTiles({ value, options, onChange }) {
+  return (
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', marginBottom: 6 }}>
+      {options.map((o, i) => {
+        const on = value === o.key;
+        const c = FOR_COLORS[i % FOR_COLORS.length];
+        return (
+          <TouchableOpacity
+            key={o.key}
+            onPress={() => onChange(o.key)}
+            activeOpacity={0.85}
+            style={{ width: '48.5%', flexDirection: 'row', alignItems: 'center', padding: 12, borderRadius: 16, marginBottom: 8, backgroundColor: on ? colors.primaryLight : '#fff', borderWidth: 2, borderColor: on ? colors.primary : 'transparent', shadowColor: '#0B3D2A', shadowOpacity: 0.06, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 2 }}
+          >
+            <View style={{ width: 32, height: 32, borderRadius: 10, backgroundColor: c + '1F', alignItems: 'center', justifyContent: 'center', marginRight: 10 }}>
+              <Ionicons name={o.icon || 'pricetag-outline'} size={16} color={c} />
+            </View>
+            <Text style={{ flex: 1, fontWeight: '700', color: colors.text, fontSize: 14 }} numberOfLines={2}>
+              {o.label}
+            </Text>
+          </TouchableOpacity>
+        );
+      })}
+    </View>
+  );
+}
+
 function ExpenseForSelect({ f, patch, opts, placeholder }) {
   if (!opts.length)
     return <Text style={{ color: colors.muted, fontSize: 13, marginBottom: 12 }}>No expense items for this type yet. The admin can add them in Dropdown Lists → Expense items.</Text>;
-  return (
-    <Select
-      label="Expense for *"
-      value={f.subType}
-      options={[...opts, { key: '__other', label: 'Something else', icon: 'create-outline' }]}
-      onChange={(k) => patch({ subType: k, subTypeLabel: k === '__other' ? null : opts.find((o) => o.key === k).label })}
-      placeholder={placeholder}
-      searchable={opts.length > 8}
-    />
-  );
+  const all = [...opts, { key: '__other', label: 'Something else', icon: 'create-outline' }];
+  const pick = (k) => patch({ subType: k, subTypeLabel: k === '__other' ? null : opts.find((o) => o.key === k).label });
+  if (all.length <= 12) return <ForTiles value={f.subType} options={all} onChange={pick} />;
+  return <Select label="Expense for *" value={f.subType} options={all} onChange={pick} placeholder={placeholder} searchable />;
 }

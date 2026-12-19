@@ -21,8 +21,8 @@ const BASIS = [
   { key: 'paid', label: 'Paid only' },
 ];
 const BASIS_STATUSES = {
-  approved: ['approved', 'processing', 'partial', 'processed', 'settled', 'paid'],
-  paid: ['partial', 'processed', 'settled', 'paid'],
+  approved: ['approved', 'processing', 'partial', 'review', 'processed', 'settled', 'paid'],
+  paid: ['partial', 'review', 'processed', 'settled', 'paid'],
 };
 
 // ---------- Donut chart ----------

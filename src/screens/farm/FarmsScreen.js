@@ -1,18 +1,20 @@
 import React, { useState } from 'react';
-import { View, Text } from 'react-native';
+import { View, Text, TouchableOpacity } from 'react-native';
+import Fab from '../../components/Fab';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../context/AuthContext';
-import { useFarms, useCrops } from '../../hooks';
+import { useFarms, useCrops, useExpenses } from '../../hooks';
 import { Screen, Grid, Card, Stat, Title, Button, Badge, Empty, Loader, Collapsible, Chips, styles as ui } from '../../components/ui';
 import CropCard from '../../components/CropCard';
 import { colors } from '../../theme';
-import { fmtArea, diffDays, todayISO } from '../../utils/format';
+import { fmtArea, diffDays, todayISO, fmtDate, money, spentAmount } from '../../utils/format';
 import { cropStage, isSellAwaiting } from '../../utils/cropSales';
 
 export default function FarmsScreen({ navigation }) {
   const { profile } = useAuth();
   const farms = useFarms();
   const crops = useCrops();
+  const expenses = useExpenses(profile);
   const [cropFilter, setCropFilter] = useState('active');
   if (!farms || !crops) return <Loader />;
 
@@ -31,71 +33,84 @@ export default function FarmsScreen({ navigation }) {
     { label: 'Sell awaiting', value: crops.filter(isSellAwaiting).length, icon: 'cube-outline', color: '#D98A00' },
   ];
 
+  const COUNTED = ['approved', 'processing', 'partial', 'review', 'processed', 'settled', 'paid'];
+  const spentOn = (cropId) =>
+    (expenses || [])
+      .filter((e) => COUNTED.includes(e.status) && (e.cropId === cropId || (e.cropIds || []).includes(cropId)))
+      .reduce((t, e) => t + spentAmount(e), 0);
+  const STAGE = {
+    active: { label: 'Growing', color: '#1B7F5A' },
+    sell_awaiting: { label: 'Sell awaiting', color: '#D98A00' },
+    sold: { label: 'Sold', color: '#2D6CDF' },
+    none: { label: 'No crop now', color: '#7F8C8D' },
+  };
+  const farmRows = farms
+    .filter((f) => f.active || isAdmin)
+    .map((f) => {
+      const fc = crops.filter((c) => c.farmId === f.id);
+      const current = fc.find((c) => c.status === 'active') || fc.filter(isSellAwaiting).sort((a, b) => (b.expectedEndDate || '').localeCompare(a.expectedEndDate || ''))[0];
+      const last = fc.filter((c) => cropStage(c) === 'sold').sort((a, b) => (b.expectedEndDate || '').localeCompare(a.expectedEndDate || ''))[0];
+      const stage = current ? (current.status === 'active' ? 'active' : 'sell_awaiting') : 'none';
+      let note = '';
+      if (current && stage === 'active') {
+        const day = diffDays(current.startDate, today) + 1;
+        note = `Day ${Math.max(1, day)}${current.area ? ` · ${fmtArea(current.area, f.unit)} of ${fmtArea(f.size, f.unit)}` : ''}`;
+      } else if (current) note = current.harvestedOn ? `Harvested ${fmtDate(current.harvestedOn)} · waiting to sell` : 'Waiting to sell';
+      else note = last ? `Last: ${last.cropName}, sold` : 'Ready for a new crop';
+      return { f, current, stage, note, spent: current ? spentOn(current.id) : 0 };
+    });
+
   return (
-    <Screen>
-      {isAdmin ? (
-        <Button title="Register New Farm" icon="add" onPress={() => navigation.navigate('FarmForm')} style={{ marginBottom: 14 }} />
-      ) : (
-        <Button title="Register a Crop" icon="add" onPress={() => navigation.navigate('CropForm')} style={{ marginBottom: 14 }} disabled={!farms.some((f) => f.active)} />
-      )}
-
-      {profile.role !== 'user' ? (
-        <Card onPress={() => navigation.navigate('MasterLists')} style={{ flexDirection: 'row', alignItems: 'center' }}>
-          <Ionicons name="list-outline" size={22} color="#D98A00" style={{ marginRight: 10 }} />
-          <View style={{ flex: 1 }}>
-            <Text style={{ fontWeight: '700', color: colors.text }}>Dropdown lists</Text>
-            <Text style={{ color: colors.muted, fontSize: 13 }}>Farm types, fertilizers, children, expense items and more</Text>
-          </View>
-          <Ionicons name="chevron-forward" size={20} color={colors.muted} />
-        </Card>
-      ) : null}
-
-      <Grid items={stats} keyExtractor={(s) => s.label} renderItem={(s) => <Stat {...s} />} />
-
-      <Collapsible title="Farms" icon="map-outline" count={farms.length}>
-      {farms.length === 0 ? (
+    <View style={{ flex: 1 }}>
+    <Screen narrow>
+      {farmRows.length === 0 ? (
         <Empty icon="map-outline" text={isAdmin ? 'No farms yet. Register your first farm.' : 'No farms yet. Ask the admin to register farms.'} />
       ) : (
-        <Grid
-          items={farms}
-          keyExtractor={(f) => f.id}
-          renderItem={(f) => {
-            const fc = active.filter((c) => c.farmId === f.id);
-            const used = fc.reduce((s, c) => s + Number(c.area || 0), 0);
-            const pct = f.size ? Math.min(1, used / f.size) : 0;
-            return (
-              <Card onPress={() => navigation.navigate('FarmDetail', { farmId: f.id })}>
-                <View style={[ui.row, { justifyContent: 'space-between' }]}>
-                  <View style={[ui.row, { flex: 1 }]}>
-                    <Ionicons name="map" size={18} color={colors.primary} style={{ marginRight: 6 }} />
-                    <Text style={{ fontSize: 16, fontWeight: '700', color: colors.text, flex: 1 }} numberOfLines={1}>{f.name}</Text>
-                  </View>
-                  {f.active ? <Text style={{ fontWeight: '700', color: colors.muted }}>{f.farmCode}</Text> : <Badge meta={{ label: 'Inactive', color: '#7F8C8D' }} />}
-                </View>
-                <Text style={{ color: colors.muted, marginTop: 4 }}>
-                  {fmtArea(f.size, f.unit)}
-                  {f.location ? ` · ${f.location}` : ''}
-                </Text>
-                <Text style={{ color: colors.text, marginTop: 8, fontSize: 13 }}>
-                  {fc.length} crop{fc.length === 1 ? '' : 's'} growing{fc.length ? ': ' + fc.map((c) => c.cropName).join(', ') : ''}
-                </Text>
-                {used > 0 ? (
-                  <>
-                    <View style={{ height: 6, backgroundColor: colors.border, borderRadius: 3, marginTop: 8 }}>
-                      <View style={{ height: 6, width: `${pct * 100}%`, backgroundColor: colors.primary, borderRadius: 3 }} />
-                    </View>
-                    <Text style={{ color: colors.muted, fontSize: 12, marginTop: 4 }}>
-                      {fmtArea(used, f.unit)} of {fmtArea(f.size, f.unit)} under crop
+        farmRows.map(({ f, current, stage, note, spent }) => {
+          const st = STAGE[stage];
+          return (
+            <TouchableOpacity
+              key={f.id}
+              activeOpacity={0.85}
+              onPress={() => navigation.navigate('FarmDetail', { farmId: f.id })}
+              style={{ flexDirection: 'row', backgroundColor: '#fff', borderRadius: 22, marginBottom: 16, overflow: 'hidden', shadowColor: '#0B3D2A', shadowOpacity: 0.06, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 2, opacity: f.active ? 1 : 0.6 }}
+            >
+              <View style={{ width: 6, backgroundColor: st.color, borderTopRightRadius: 6, borderBottomRightRadius: 6 }} />
+              <View style={{ flex: 1, padding: 18 }}>
+                <View style={[ui.row, { alignItems: 'flex-start' }]}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 16, fontWeight: '800', color: colors.text }} numberOfLines={1}>
+                      {f.name}
                     </Text>
-                  </>
-                ) : null}
-              </Card>
-            );
-          }}
-        />
+                    <Text style={{ fontSize: 12, color: '#9AA39F' }}>
+                      {fmtArea(f.size, f.unit)}
+                      {f.location ? ` · ${f.location}` : ''}
+                      {!f.active ? ' · inactive' : ''}
+                    </Text>
+                  </View>
+                  {current && isAdmin ? (
+                    <Text style={{ fontSize: 17, fontWeight: '800', color: colors.text }}>{money(spent)}</Text>
+                  ) : !current && f.active ? (
+                    <TouchableOpacity onPress={() => navigation.navigate('CropForm', { farmId: f.id })} hitSlop={8}>
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: colors.primary }}>+ Start crop</Text>
+                    </TouchableOpacity>
+                  ) : null}
+                </View>
+                <View style={[ui.row, { marginTop: 10 }]}>
+                  <View style={{ width: 30, height: 30, borderRadius: 10, backgroundColor: st.color + '18', alignItems: 'center', justifyContent: 'center', marginRight: 8 }}>
+                    <Ionicons name={current ? 'leaf' : 'map-outline'} size={15} color={st.color} />
+                  </View>
+                  <Text style={{ fontSize: 14, fontWeight: '700', color: colors.text, marginRight: 8 }}>{current ? current.cropName : 'No crop'}</Text>
+                  <View style={{ backgroundColor: st.color + '14', borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3 }}>
+                    <Text style={{ fontSize: 11, fontWeight: '800', color: st.color }}>{st.label}</Text>
+                  </View>
+                </View>
+                <Text style={{ fontSize: 12, color: colors.muted, marginTop: 8 }}>{note}</Text>
+              </View>
+            </TouchableOpacity>
+          );
+        })
       )}
-
-      </Collapsible>
 
       <Collapsible title="Crops" icon="leaf-outline" count={active.length} right={upcoming.length ? <Badge meta={{ label: `${upcoming.length} harvest soon`, color: colors.warning }} /> : null}>
         <Chips
@@ -123,6 +138,13 @@ export default function FarmsScreen({ navigation }) {
           );
         })()}
       </Collapsible>
+      <View style={{ height: 90 }} />
     </Screen>
+    {isAdmin ? (
+      <Fab label="New farm" onPress={() => navigation.navigate('FarmForm')} />
+    ) : farms.some((f) => f.active) ? (
+      <Fab label="New crop" onPress={() => navigation.navigate('CropForm')} />
+    ) : null}
+    </View>
   );
 }

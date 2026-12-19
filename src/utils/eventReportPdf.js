@@ -7,7 +7,7 @@ import { STATUS, EVENT_TYPES } from '../theme';
 import { qtyText } from './poPdf';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const COUNTED = ['approved', 'processing', 'partial', 'processed', 'settled', 'paid'];
+const COUNTED = ['approved', 'processing', 'partial', 'review', 'processed', 'settled', 'paid'];
 const PAID = ['partial', 'processed', 'settled', 'paid'];
 
 export function eventReportHtml(ev, expenses, { preparedBy } = {}) {

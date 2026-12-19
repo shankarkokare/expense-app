@@ -168,7 +168,7 @@ function MoneyHome({ profile, sections, onPick }) {
     lent: [money(toReceive), `${active.filter((l) => l.type === 'lent').length} active`],
     borrowed: [money(toPay), `${active.filter((l) => l.type === 'borrowed').length} active`],
     share: [money(sumAmt(share, 'out') - sumAmt(share, 'in')), 'net invested'],
-    gold: [`${gramsOf(gold)} g`, money(sumAmt(gold))],
+    gold: [`${gramsOf(gold)} g`, (() => { const a = sumAmt(gold.filter((e) => e.currency === 'AED')); return money(sumAmt(gold.filter((e) => (e.currency || 'INR') === 'INR'))) + (a ? ` · AED ${Math.round(a).toLocaleString('en-US')}` : ''); })()],
     personal: [money(sumAmt(pocket.filter((e) => (e.date || '').startsWith(month)))), 'this month'],
     received: [money(sumAmt(received)), `${received.length} entries`],
     bank: ['SMS', 'debits → expenses'],
@@ -179,34 +179,6 @@ function MoneyHome({ profile, sections, onPick }) {
 
   return (
     <Screen>
-      <View style={{ backgroundColor: colors.primary, borderRadius: 24, padding: 20, marginBottom: 18, overflow: 'hidden', shadowColor: colors.primary, shadowOpacity: 0.25, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 6 }}>
-        <View style={{ position: 'absolute', right: -40, top: -50, width: 180, height: 180, borderRadius: 90, backgroundColor: 'rgba(255,255,255,0.08)' }} />
-        <View style={{ position: 'absolute', left: -30, bottom: -60, width: 140, height: 140, borderRadius: 70, backgroundColor: 'rgba(201,162,39,0.22)' }} />
-        <Text style={{ color: 'rgba(255,255,255,0.7)', fontWeight: '600' }}>Lent minus borrowed</Text>
-        <Text style={{ color: '#fff', fontSize: 30, fontWeight: '800', marginTop: 2 }}>
-          {net >= 0 ? '' : '−'}
-          {money(Math.abs(net))}
-        </Text>
-        <View style={{ flexDirection: 'row', marginTop: 14 }}>
-          <View style={{ flex: 1, backgroundColor: 'rgba(255,255,255,0.14)', borderRadius: 16, padding: 12, marginRight: 8 }}>
-            <Ionicons name="arrow-up-circle" size={18} color="#B9F6CA" />
-            <Text style={{ color: 'rgba(255,255,255,0.7)', fontSize: 12, marginTop: 4 }}>To receive</Text>
-            <Text style={{ color: '#fff', fontWeight: '800', fontSize: 16 }}>{money(toReceive)}</Text>
-          </View>
-          <View style={{ flex: 1, backgroundColor: 'rgba(255,255,255,0.14)', borderRadius: 16, padding: 12 }}>
-            <Ionicons name="arrow-down-circle" size={18} color="#FFCDD2" />
-            <Text style={{ color: 'rgba(255,255,255,0.7)', fontSize: 12, marginTop: 4 }}>To pay</Text>
-            <Text style={{ color: '#fff', fontWeight: '800', fontSize: 16 }}>{money(toPay)}</Text>
-          </View>
-        </View>
-        {gramsOf(gold) > 0 ? (
-          <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 12 }}>
-            <Ionicons name="diamond" size={16} color="#FFD54F" style={{ marginRight: 6 }} />
-            <Text style={{ color: '#FFE082', fontWeight: '700' }}>{gramsOf(gold)} g gold</Text>
-          </View>
-        ) : null}
-      </View>
-
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' }}>
         {sections.map((x) => {
           const [big, small] = figure[x.key] || ['', ''];

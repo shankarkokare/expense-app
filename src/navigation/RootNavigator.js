@@ -32,6 +32,7 @@ import ProfileScreen from '../screens/common/ProfileScreen';
 import ReportsScreen from '../screens/common/ReportsScreen';
 import HomeScreen from '../screens/common/HomeScreen';
 import RemindersScreen from '../screens/common/RemindersScreen';
+import PeopleScreen from '../screens/common/PeopleScreen';
 import ReminderAlert from '../components/ReminderAlert';
 
 import FarmsScreen from '../screens/farm/FarmsScreen';
@@ -177,6 +178,7 @@ export default function RootNavigator() {
       <Stack.Screen name="FundLedger" component={FundLedger} options={{ title: 'Advance fund' }} />
       <Stack.Screen name="MasterLists" component={MasterLists} options={{ title: 'Dropdown Lists' }} />
       <Stack.Screen name="Reminders" component={RemindersScreen} options={{ title: 'Reminders' }} />
+      <Stack.Screen name="People" component={PeopleScreen} options={{ title: 'People & calls' }} />
       <Stack.Screen name="EditExpense" component={EditExpense} options={{ title: 'Edit Expense' }} />
       <Stack.Screen name="EventForm" component={EventForm} options={({ route }) => ({ title: route.params?.event ? 'Edit Event' : 'Create Event' })} />
       {profile.role === 'admin' ? (

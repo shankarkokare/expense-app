@@ -10,6 +10,7 @@ import EventLink from '../../components/EventLink';
 import CategoryChange from '../../components/CategoryChange';
 import InfoReply from '../../components/InfoReply';
 import AdminDecision from '../../components/AdminDecision';
+import ReviewPaid from '../../components/ReviewPaid';
 import ExpensePayCard from '../../components/ExpensePayCard';
 import { ExpenseSources } from '../../components/FundSource';
 import { Screen, Card, Badge, Field, Title, Input, Button, Chips, Label, Loader, Empty, useLayout, styles as ui } from '../../components/ui';
@@ -100,7 +101,17 @@ export default function ExpenseDetail({ route, navigation }) {
 
   // ---------- role-based action panel ----------
   let actions = null;
-  if (isAdmin && ['pending', 'info_requested'].includes(e.status)) {
+  if (isAdmin && e.status === 'review') {
+    actions = <ReviewPaid expense={e} profile={profile} />;
+  } else if (e.status === 'review') {
+    actions = (
+      <Card style={{ backgroundColor: '#F4ECF8' }}>
+        <Text style={{ color: '#6C3483' }}>
+          Paid {money(e.paidAmount)} by {e.paymentMode}. Waiting for the admin to review and settle it.
+        </Text>
+      </Card>
+    );
+  } else if (isAdmin && ['pending', 'info_requested'].includes(e.status)) {
     actions = <AdminDecision expense={e} profile={profile} />;
   } else if (e.status === 'info_requested' && isOwner) {
     actions = <InfoReply expense={e} profile={profile} />;

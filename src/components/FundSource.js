@@ -50,7 +50,7 @@ export function FundSourceSelect({ profile, value, onChange, label = 'Source of 
   );
 }
 
-const PAID_STATES = ['partial', 'processed', 'settled', 'paid'];
+const PAID_STATES = ['partial', 'review', 'processed', 'settled', 'paid'];
 
 // Expense detail: which received funds paid for this expense, and link more (admin / assigned supervisor)
 export function ExpenseSources({ expense: e, profile }) {

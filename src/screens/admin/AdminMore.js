@@ -49,6 +49,7 @@ export default function AdminMore({ navigation }) {
         badge={toSettle.length}
         onPress={() => navigation.navigate('Settlements')}
       />
+      <Row icon="call-outline" color="#1B7F5A" title="People & calls" sub="Call or video call anyone" onPress={() => navigation.navigate('People')} />
       <Row icon="alarm-outline" color="#5E35B1" title="Reminders" sub="For you, or set for users & supervisors" onPress={() => navigation.navigate('Reminders')} />
       <Row icon="analytics-outline" color="#2D6CDF" title="Insights" sub="Dashboard, spending charts and totals" onPress={() => navigation.navigate('Dashboard')} />
       <Row icon="pie-chart-outline" color="#3949AB" title="Reports" sub="Spending by category, person and month" onPress={() => navigation.navigate('Reports')} />

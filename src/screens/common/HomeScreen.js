@@ -3,15 +3,17 @@ import { View, Text, TouchableOpacity, ScrollView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../context/AuthContext';
-import { useExpenses, useBankTxns, useUsers, useEvents, useInbox, useReminders, useMoneyEntries, useReceivedFunds } from '../../hooks';
+import { useExpenses, useBankTxns, useUsers, useEvents, useInbox, useReminders, useMoneyEntries, useReceivedFunds, useAdminContact } from '../../hooks';
+import { publishAdminContact } from '../../services/db';
+import CallButtons from '../../components/CallButtons';
 import { todayISO } from '../../utils/format';
 import { Screen, Loader, useLayout } from '../../components/ui';
 import { openAssistant } from '../../services/voice';
 import { colors } from '../../theme';
-import { money, spentAmount, expDate } from '../../utils/format';
+import { money, moneyShort, spentAmount, expDate } from '../../utils/format';
 import { goTo } from '../../navigation/navRef';
 
-const COUNTED = ['approved', 'processing', 'partial', 'processed', 'settled', 'paid'];
+const COUNTED = ['approved', 'processing', 'partial', 'review', 'processed', 'settled', 'paid'];
 const ROLE = { admin: 'Admin', supervisor: 'Supervisor', user: 'Member' };
 
 function greetingEn() {
@@ -101,6 +103,12 @@ function Action({ icon, color, label, badge, onPress, width }) {
   );
 }
 
+// gold paid per currency (India ₹ / UAE AED kept apart)
+const goldPaid = (gold) => {
+  const by = (c) => gold.filter((e) => (e.currency || 'INR') === c).reduce((t, e) => t + Number(e.amount || 0), 0);
+  const aed = by('AED');
+  return `${moneyShort(by('INR'))}${aed ? ` · AED ${Math.round(aed).toLocaleString('en-US')}` : ''} paid`;
+};
 const pct = (now, before) => (before > 0 ? Math.round(((now - before) / before) * 100) : null);
 const sign = (n) => (n == null ? '' : `${n >= 0 ? '+' : ''}${n}% vs last month`);
 const ym = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
@@ -123,6 +131,11 @@ export default function HomeScreen({ navigation }) {
   const share = useMoneyEntries(profile, canShare ? 'share' : null) || [];
   const pocket = useMoneyEntries(profile, isAdmin ? null : 'personal') || [];
   const received = useReceivedFunds(isAdmin ? profile : null) || [];
+  const adminContact = useAdminContact(!isAdmin);
+  // keep the admin's phone available to everyone for calls
+  React.useEffect(() => {
+    if (isAdmin) publishAdminContact(profile).catch(() => {});
+  }, [isAdmin, profile.name, profile.phone]);
   if (!expenses) return <Loader />;
 
   const go = (name, params) => goTo(navigation, name, params);
@@ -159,11 +172,11 @@ export default function HomeScreen({ navigation }) {
     stats.push({ key: 'shares', icon: 'trending-up', color: '#5E35B1', bg: '#F2EEFC', ink: '#4527A0', label: 'Shares', value: money(net), sub: names ? `${names} share${names === 1 ? '' : 's'} · invested` : 'net invested', go: () => go('Money', { section: 'share' }) });
   }
   const grams = Math.round(gold.reduce((t, e) => t + Number(e.grams || 0), 0) * 1000) / 1000;
-  stats.push({ key: 'gold', icon: 'diamond', color: '#A8841A', bg: '#FDF6E3', ink: '#7A5E0C', label: 'Gold', value: `${grams} g`, sub: `${money(sum(gold))} paid`, go: () => go('Money', { section: 'gold' }) });
+  stats.push({ key: 'gold', icon: 'diamond', color: '#A8841A', bg: '#FDF6E3', ink: '#7A5E0C', label: 'Gold', value: `${grams} g`, sub: goldPaid(gold), go: () => go('Money', { section: 'gold' }) });
 
   // ---------- badges ----------
   const dueRem = (reminders || []).filter((r) => r.forUid === profile.id && r.status !== 'done' && r.date <= todayISO()).length;
-  const pending = expenses.filter((e) => e.status === 'pending').length;
+  const pending = expenses.filter((e) => e.status === 'pending' || e.status === 'review').length;
   const toSettle = expenses.filter((e) => e.status === 'processed').length;
   const bankPending = (bankTxns || []).filter((t) => t.status === 'pending').length;
   const newUsers = (users || []).filter((u) => u.status === 'pending').length;
@@ -200,6 +213,19 @@ export default function HomeScreen({ navigation }) {
       <Screen>
         <View style={{ paddingTop: 8, paddingHorizontal: 4 }}>
           <Hero profile={profile} onProfile={() => go('Profile')} />
+
+          {!isAdmin && adminContact ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderRadius: 20, padding: 12, marginTop: -8, marginBottom: 22, shadowColor: '#0B3D2A', shadowOpacity: 0.06, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 2 }}>
+              <View style={{ width: 42, height: 42, borderRadius: 21, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', marginRight: 12 }}>
+                <Text style={{ color: '#fff', fontWeight: '800' }}>{initialsOf(adminContact.name)}</Text>
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontWeight: '800', color: colors.text }}>{adminContact.name} · Admin</Text>
+                <Text style={{ fontSize: 12, color: colors.muted }}>Call or video call</Text>
+              </View>
+              <CallButtons phone={adminContact.phone} name={adminContact.name} />
+            </View>
+          ) : null}
 
           <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: 12 }}>
             <Text style={{ fontSize: 16, fontWeight: '800', color: colors.text }}>This month</Text>

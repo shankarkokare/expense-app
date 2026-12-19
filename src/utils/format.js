@@ -15,6 +15,13 @@ export function money(n) {
   }
 }
 
+// Money in a given currency: INR (₹) or AED (gold bought in the UAE)
+export function moneyIn(n, cur = 'INR') {
+  if (!cur || cur === 'INR') return money(n);
+  const v = Number(n || 0);
+  return `${cur} ${v.toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
+}
+
 export function toDate(t) {
   if (!t) return null;
   if (typeof t.toDate === 'function') return t.toDate();
@@ -103,7 +110,7 @@ export const expTitle = (e) => {
 };
 
 export const spentAmount = (e) =>
-  ['processed', 'settled', 'paid', 'partial'].includes(e.status) && e.paidAmount != null ? Number(e.paidAmount) : Number(e.amount || 0);
+  ['review', 'processed', 'settled', 'paid', 'partial'].includes(e.status) && e.paidAmount != null ? Number(e.paidAmount) : Number(e.amount || 0);
 
 export function friendlyAuthError(e) {
   const code = e?.code || '';

@@ -35,6 +35,7 @@ export default function MoreScreen({ navigation }) {
   const go = (n, p) => navigation.navigate(n, p);
   return (
     <Screen narrow>
+      <Row icon="call-outline" color="#1B7F5A" title="Call admin" sub="Voice call, or video on WhatsApp" onPress={() => go('People')} />
       <Row icon="pie-chart-outline" color="#2D6CDF" title="Reports" sub="Spending charts, totals and PDFs" onPress={() => go('Reports')} />
       {isSup ? <Row icon="swap-horizontal-outline" color="#0E8C8C" title="Settlements & advance" sub="What admin owes you, advance balance" onPress={() => go('Settlements')} /> : null}
       <Row icon="card-outline" color="#00897B" title="Bank SMS transactions" sub="Debits turned into expenses" badge={bank.filter((t) => t.status === 'pending').length} onPress={() => go('Bank')} />

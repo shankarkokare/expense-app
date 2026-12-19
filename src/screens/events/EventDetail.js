@@ -11,7 +11,7 @@ import { money, fmtDate, spentAmount, catOf } from '../../utils/format';
 import { eventType } from './EventsScreen';
 import { shareEventReport } from '../../utils/eventReportPdf';
 
-const COUNTED = ['approved', 'processing', 'partial', 'processed', 'settled', 'paid'];
+const COUNTED = ['approved', 'processing', 'partial', 'review', 'processed', 'settled', 'paid'];
 const FILTERS = [
   { key: 'all', label: 'All' },
   { key: 'pending', label: 'Pending' },

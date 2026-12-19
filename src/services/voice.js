@@ -176,7 +176,7 @@ export function greeting(lang, date = new Date()) {
 }
 
 const sumOf = (list, f) => list.reduce((t, x) => t + (Number(f ? f(x) : x.amount) || 0), 0);
-const paidOrAmount = (e) => (['processed', 'partial'].includes(e.status) && e.paidAmount != null ? e.paidAmount : e.amount);
+const paidOrAmount = (e) => (['review', 'processed', 'partial'].includes(e.status) && e.paidAmount != null ? e.paidAmount : e.amount);
 export const rupeesText = (n, lang) => `${Math.round(Number(n) || 0)} ${lang === 'mr' ? 'रुपये' : 'rupees'}`;
 
 const MR = {

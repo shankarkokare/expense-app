@@ -22,6 +22,14 @@ service cloud.firestore {
       allow update, delete: if false;        // can never be replaced → only one admin
     }
 
+    // Admin's name & phone, so supervisors and users can call the admin
+    match /meta/adminContact {
+      allow get: if approved();
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasOnly(['uid', 'name', 'phone', 'updatedAt'])
+        && request.resource.data.uid == request.auth.uid;
+    }
+
     // ---- users ----
     match /users/{uid} {
       allow get: if signedIn() && (request.auth.uid == uid || isAdmin());
@@ -126,8 +134,12 @@ service cloud.firestore {
                   && isActiveUser(request.resource.data.requestedBy)
                   // only users the admin granted to this supervisor
                   && request.resource.data.requestedBy in me().get('managedUsers', [])))
-          && request.resource.data.status == 'pending'
-          && request.resource.data.supervisorId == null
+          && ((request.resource.data.status == 'pending' && request.resource.data.supervisorId == null)
+              // supervisor already paid: goes to admin review with the payment details
+              || (isSupervisor() && request.resource.data.status == 'review'
+                  && request.resource.data.supervisorId == request.auth.uid
+                  && request.resource.data.paidAmount is number && request.resource.data.paidAmount > 0
+                  && request.resource.data.paymentMode is string))
           && validNew(request.resource.data)
           && (!hasEvent(request.resource.data) || eventAllowed(request.resource.data))
           && cropOk(request.resource.data))
@@ -209,6 +221,11 @@ service cloud.firestore {
               && request.resource.data.paidAmount is number && request.resource.data.paidAmount > 0)
             || move('pending', 'rejected') || move('pending', 'info_requested') || move('info_requested', 'rejected')
             || move('processed', 'settled')
+            // review of an expense the supervisor already paid: settle later, or settle now from their advance
+            || (move('review', 'processed') && request.resource.data.get('fundingMode', '') == 'postfund')
+            || (move('review', 'settled') && request.resource.data.get('fundingMode', '') == 'prefund'
+                && getAfter(/databases/$(database)/documents/fundTxns/$('exp_' + id)).data.amount == resource.data.paidAmount)
+            || move('review', 'rejected')
             // settlement deleted → back to processed
             || (move('settled', 'processed') && request.resource.data.get('settlementId', null) == null)))
         || (isSupervisor() && resource.data.supervisorId == request.auth.uid
@@ -332,6 +349,12 @@ service cloud.firestore {
     match /fundTxns/{txnId} {
       allow read: if isAdmin() || (isSupervisor() && resource.data.supervisorId == request.auth.uid);
       allow create: if (isAdmin()
+          && request.resource.data.type == 'spend'
+          && txnId == 'exp_' + request.resource.data.expenseId
+          && request.resource.data.amount is number && request.resource.data.amount > 0
+          && getAfter(/databases/$(database)/documents/expenses/$(request.resource.data.expenseId)).data.status == 'settled'
+          && getAfter(/databases/$(database)/documents/expenses/$(request.resource.data.expenseId)).data.supervisorId == request.resource.data.supervisorId)
+        || (isAdmin()
           && request.resource.data.type in ['advance', 'return']
           && request.resource.data.amount is number && request.resource.data.amount > 0
           && exists(/databases/$(database)/documents/users/$(request.resource.data.supervisorId)))

@@ -9,6 +9,7 @@ import { money, spentAmount } from '../../utils/format';
 
 const TABS = [
   { key: 'todo', label: 'To Process' },
+  { key: 'review', label: 'Paid · In Review' },
   { key: 'processed', label: 'Paid · To Settle' },
   { key: 'settled', label: 'Settled' },
   { key: 'paid', label: 'Bank Paid' },

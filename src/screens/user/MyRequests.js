@@ -18,7 +18,7 @@ const match = (f, s) =>
   f === 'all' ||
   (f === 'info' && s === 'info_requested') ||
   (f === 'pending' && s === 'pending') ||
-  (f === 'active' && ['approved', 'processing', 'partial'].includes(s)) ||
+  (f === 'active' && ['approved', 'processing', 'partial', 'review'].includes(s)) ||
   (f === 'done' && ['processed', 'settled', 'paid'].includes(s)) ||
   (f === 'rejected' && ['rejected', 'cancelled'].includes(s));
 

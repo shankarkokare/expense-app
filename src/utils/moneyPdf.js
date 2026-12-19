@@ -2,7 +2,7 @@
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import * as FileSystem from 'expo-file-system/legacy';
-import { money, fmtDate, todayISO } from './format';
+import { money, moneyIn, fmtDate, todayISO } from './format';
 import { computeLoan } from './loan';
 import { sortEntries, receivedTitle } from './moneyBooks';
 import { holdingsOf } from './shares';
@@ -90,12 +90,13 @@ export function loansDoc(loans, type) {
   };
 }
 
-export function goldDoc(entries) {
+export function goldDoc(entries, cur = 'INR') {
+  const money = (n) => moneyIn(n, cur);
   const list = sortEntries(entries);
   const by = (k) => list.filter((e) => e.purity === k);
   const g = (l) => Math.round(l.reduce((t, e) => t + Number(e.grams || 0), 0) * 1000) / 1000;
   return {
-    title: 'Gold Purchases',
+    title: cur === 'INR' ? 'Gold Purchases (₹)' : `Gold Purchases (${cur})`,
     subtitle: `${list.length} purchase${list.length === 1 ? '' : 's'}`,
     color: '#A8841A',
     stats: [

@@ -10,6 +10,18 @@ import { colors } from '../../theme';
 import { friendlyAuthError } from '../../utils/format';
 import { APP_BUILD } from '../../version';
 
+// Plain reason when the email-code service isn't reachable or set up
+function otpError(e) {
+  const code = String((e && e.code) || '').replace('functions/', '');
+  if (code === 'not-found' || code === 'unimplemented')
+    return 'Login by email code is not switched on yet (the server part is not installed). Please log in with your password for now.';
+  if (code === 'unavailable' || code === 'deadline-exceeded')
+    return 'Could not reach the server. Check the internet connection and try again.';
+  if (code === 'internal' && (!e.message || e.message === 'internal'))
+    return 'The server could not send the code (email sending is not set up). Please log in with your password.';
+  return (e && e.message) || 'Something went wrong. Please try again.';
+}
+
 export default function LoginScreen({ navigation }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -35,7 +47,7 @@ export default function LoginScreen({ navigation }) {
       setCooldown(60);
       Alert.alert('Code sent', `If ${email.trim()} has an account, a 6-digit login code is on its way. Check spam too.`);
     } catch (e) {
-      Alert.alert('Could not send code', e.message);
+      Alert.alert('Could not send code', otpError(e));
     } finally {
       setBusy(false);
     }
@@ -48,7 +60,7 @@ export default function LoginScreen({ navigation }) {
       const { token } = await loginWithOtp(email.trim(), code.trim());
       await signInWithCustomToken(auth, token);
     } catch (e) {
-      Alert.alert('Login failed', e.message);
+      Alert.alert('Login failed', otpError(e));
     } finally {
       setBusy(false);
     }

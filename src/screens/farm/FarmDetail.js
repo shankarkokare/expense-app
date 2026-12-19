@@ -60,14 +60,14 @@ export default function FarmDetail({ route, navigation }) {
             label="Expenses recorded for this farm's crops"
             value={money(
               expenses
-                .filter((e) => ['approved', 'processing', 'partial', 'processed', 'settled', 'paid'].includes(e.status))
+                .filter((e) => ['approved', 'processing', 'partial', 'review', 'processed', 'settled', 'paid'].includes(e.status))
                 .reduce((s, e) => s + farmShare(e, farmId, spentAmount(e)), 0)
             )}
           />
         ) : null}
         {isAdmin && expenses ? (() => {
           const spent = expenses
-            .filter((e) => ['approved', 'processing', 'partial', 'processed', 'settled', 'paid'].includes(e.status))
+            .filter((e) => ['approved', 'processing', 'partial', 'review', 'processed', 'settled', 'paid'].includes(e.status))
             .reduce((t, e) => t + farmShare(e, farmId, spentAmount(e)), 0);
           const revenue = farmCrops.reduce((t, c) => t + saleSummary(c).revenue, 0);
           const profit = revenue - spent;
