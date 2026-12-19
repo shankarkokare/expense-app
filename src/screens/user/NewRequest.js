@@ -10,7 +10,7 @@ import { BillPicker, BillGallery } from '../../components/Bills';
 import ExpenseTypeFields, { useTypeLists, itemConfig, typeFieldsError, clearTypeFields } from '../../components/ExpenseTypeFields';
 import LineItems from '../../components/LineItems';
 import EventTiles from '../../components/EventTiles';
-import FertTiles from '../../components/FertTiles';
+import FertTiles, { PumpTiles, LabourCards } from '../../components/FertTiles';
 import { blankSection, blankLine, computeTotal, sectionsError, flattenItems, uniqueCrops, autoTitle } from '../../utils/lineItems';
 import { Screen, Input, Chips, styles as ui } from '../../components/ui';
 import Select from '../../components/Select';
@@ -94,7 +94,9 @@ export default function NewRequest({ navigation, route }) {
   const total = computeTotal(f.sections, mode, f.manualTotal);
   // fertilizer: tiles with a bag counter (one crop); "detailed entry" goes back to the full item lines
   const [fertDetailed, setFertDetailed] = useState(false);
-  const useFertTiles = isFertilizer && !fertDetailed && f.sections.length === 1 && entry === 'qty';
+  const useFertTiles = f.category === 'farm' && ['item', 'pumps', 'labour'].includes(cfg.mode) && !fertDetailed && f.sections.length === 1 && entry === 'qty';
+  useEffect(() => setFertDetailed(false), [f.subType, f.category]);
+  const setLines = (lines) => setF((s) => ({ ...s, sections: [{ ...s.sections[0], lines }] }));
 
   // Child names used before, for one-tap selection
   const childNames = [...new Set((myExpenses || []).map((e) => e.childName).filter(Boolean))].slice(0, 8);
@@ -265,7 +267,7 @@ export default function NewRequest({ navigation, route }) {
   const items = flattenItems(f.sections, mode);
   const totalText = !total && (cfg.mode === 'pumps' || cfg.mode === 'text') ? 'As per bill' : money(total);
   const forName = isSup && forUserId !== '__me' ? (normalUsers.find((u) => u.id === forUserId) || {}).name : 'Myself';
-  const HEAD = ['What type of expense?', f.category === 'event' ? 'Which event?' : f.category === 'child' ? 'Which child?' : 'Expense for?', isFertilizer ? 'Which fertilizer?' : cfg.title || 'How much?', 'A few details', isAdmin || isSup ? 'Bill & payment' : 'Bill or quotation', 'Check and submit'];
+  const HEAD = ['What type of expense?', f.category === 'event' ? 'Which event?' : f.category === 'child' ? 'Which child?' : 'Expense for?', isFertilizer ? 'Which fertilizer?' : f.category === 'farm' && f.subType === 'labour' ? 'Who worked?' : f.category === 'farm' && f.subType === 'insecticide' ? 'Which insecticide?' : cfg.title || 'How much?', 'A few details', isAdmin || isSup ? 'Bill & payment' : 'Bill or quotation', 'Check and submit'];
 
   const catPill = (
     <View style={[ui.row, { alignSelf: 'flex-start', backgroundColor: cat.color + '18', borderRadius: 14, paddingHorizontal: 10, paddingVertical: 5, marginBottom: 14 }]}>
@@ -389,9 +391,26 @@ export default function NewRequest({ navigation, route }) {
                     </Text>
                   </View>
                 ) : null}
-                <FertTiles options={itemOptions} lines={f.sections[0].lines} onChange={(lines) => setF((s) => ({ ...s, sections: [{ ...s.sections[0], lines }] }))} />
+                {cfg.mode === 'pumps' ? (
+                  <>
+                    <PumpTiles options={itemOptions} lines={f.sections[0].lines} onChange={setLines} />
+                    <Input label="Estimated amount (₹, optional)" value={f.manualTotal} onChangeText={set('manualTotal')} keyboardType="decimal-pad" placeholder="leave blank if not known" />
+                  </>
+                ) : cfg.mode === 'labour' ? (
+                  <LabourCards works={itemOptions} lines={f.sections[0].lines} onChange={setLines} />
+                ) : (
+                  <FertTiles
+                    options={itemOptions}
+                    lines={f.sections[0].lines}
+                    onChange={setLines}
+                    icon={isFertilizer ? 'flask' : f.subType === 'tilling' ? 'construct' : 'cube'}
+                    defaultUnit={isFertilizer ? 'Bag' : f.subType === 'tilling' ? 'Acre' : 'Nos'}
+                    word={itemWord}
+                    listName={cfg.title}
+                  />
+                )}
                 <TouchableOpacity onPress={() => setFertDetailed(true)} style={{ alignSelf: 'flex-start', marginBottom: 8 }}>
-                  <Text style={{ color: colors.primary, fontWeight: '700', fontSize: 13 }}>Need another crop or a different unit? Use detailed entry</Text>
+                  <Text style={{ color: colors.primary, fontWeight: '700', fontSize: 13 }}>Something not listed, or more than one crop? Use detailed entry</Text>
                 </TouchableOpacity>
               </>
             ) : null}

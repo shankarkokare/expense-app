@@ -142,10 +142,10 @@ export default function ExpenseTypeFields({ f, setF, onPicked = () => {}, crops 
   }
 
   if (f.category === 'farm') {
-    if (cropPage && f.subType === 'fertilizer')
+    if (cropPage && f.subType)
       return (
         <>
-          <BackChip icon="flask-outline" text="Fertilizer" onPress={() => setCropPage(false)} />
+          <BackChip icon="leaf-outline" text={f.subTypeLabel || 'Farm'} onPress={() => setCropPage(false)} />
           <Hint text="Which crop? Tap it — the next page opens by itself." />
           <CropTiles
             crops={crops}
@@ -165,7 +165,7 @@ export default function ExpenseTypeFields({ f, setF, onPicked = () => {}, crops 
           value={f.subType}
           onChange={(k) => {
             patch({ subType: k, subTypeLabel: lists.farmTypes.find((t) => t.key === k).label, ...(k !== 'fertilizer' ? { fertilizerId: null, fertilizerName: null } : {}) });
-            if (k === 'fertilizer' && crops.length && !fixedCrop) setTimeout(() => setCropPage(true), 140);
+            if (crops.length && !fixedCrop) setTimeout(() => setCropPage(true), 140);
             else onPicked();
           }}
         />

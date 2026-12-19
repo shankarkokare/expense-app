@@ -52,6 +52,7 @@ const gramsByPurity = (list, k) => r3(list.reduce((t, e) => t + itemsOf(e).filte
 // Gold purchases per currency: date · 24K / 22K · grams · rate per gram · amount · ornaments · shop
 export default function GoldBook({ profile }) {
   const all = useMoneyEntries(profile, 'gold');
+  const masters = useMasterItems() || [];
   const isAdmin = profile.role === 'admin';
   const [cur, setCur] = useState('INR');
   const [form, setForm] = useState(null); // null, or the entry being added / edited
@@ -74,7 +75,6 @@ export default function GoldBook({ profile }) {
       return n;
     });
 
-  const masters = useMasterItems() || [];
   const vendors = masters.filter((m) => m.list === 'goldVendor' && m.active !== false).sort((a, b) => a.name.localeCompare(b.name));
   const grams = (list, k) => gramsByPurity(list, k);
   const setItem = (i, p) => upd({ items: f.items.map((it, j) => (j === i ? { ...it, ...p } : it)) });

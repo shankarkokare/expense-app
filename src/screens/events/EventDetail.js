@@ -19,6 +19,16 @@ const FILTERS = [
   { key: 'rejected', label: 'Rejected' },
 ];
 
+const AV_COLORS = ['#2D6CDF', '#D81B60', '#E8710A', '#7B4DD6', '#0E8C6A', '#0288D1'];
+const initials = (n) =>
+  (n || '?')
+    .split(' ')
+    .filter(Boolean)
+    .map((w) => w[0])
+    .slice(0, 2)
+    .join('')
+    .toUpperCase();
+
 export default function EventDetail({ route, navigation }) {
   const { id } = route.params;
   const { profile } = useAuth();
@@ -30,7 +40,6 @@ export default function EventDetail({ route, navigation }) {
   const expenses = useEventExpenses(profile, id, canSeeAll);
   const fullView = isAdmin || canSeeAll;
   const [filter, setFilter] = useState('all');
-  const [showAccess, setShowAccess] = useState(false);
   const [pdfBusy, setPdfBusy] = useState(false);
   const [delBusy, setDelBusy] = useState(false);
   // admin manages every event; a supervisor manages the events they created
@@ -68,10 +77,6 @@ export default function EventDetail({ route, navigation }) {
   );
 
   const byCat = CATEGORIES.map((c) => ({ ...c, value: counted.filter((e) => e.category === c.key).reduce((s, e) => s + spentAmount(e), 0) })).filter((c) => c.value > 0);
-  const byPerson = {};
-  counted.forEach((e) => {
-    byPerson[e.requestedByName] = (byPerson[e.requestedByName] || 0) + spentAmount(e);
-  });
 
   const toggleStatus = () =>
     Alert.alert(ev.status === 'active' ? 'Mark event as completed?' : 'Reopen event?', ev.status === 'active' ? 'No new expenses can be added after this.' : '', [
@@ -104,6 +109,36 @@ export default function EventDetail({ route, navigation }) {
       ]
     );
 
+  const exportPdf = async () => {
+    setPdfBusy(true);
+    try {
+      await shareEventReport(ev, expenses, { preparedBy: profile.name });
+    } catch (err) {
+      Alert.alert('Could not create the report', err.message);
+    } finally {
+      setPdfBusy(false);
+    }
+  };
+  const acts = [
+    canAdd && { key: 'add', icon: 'add', label: 'Expense', c: '#1B7F5A', go: () => navigation.navigate('NewRequest', { eventId: ev.id }) },
+    { key: 'pdf', icon: 'share-outline', label: pdfBusy ? '…' : 'Export', c: '#2D6CDF', go: exportPdf },
+    canManage && { key: 'edit', icon: 'create-outline', label: 'Edit', c: '#E8710A', go: () => navigation.navigate('EventForm', { event: ev }) },
+    canManage && { key: 'done', icon: ev.status === 'active' ? 'checkmark-done' : 'refresh', label: ev.status === 'active' ? 'Complete' : 'Reopen', c: '#7B4DD6', go: toggleStatus },
+    isAdmin && { key: 'del', icon: 'trash-outline', label: delBusy ? '…' : 'Delete', c: '#D64545', go: removeEvent },
+  ].filter(Boolean);
+  const actionRow = (
+    <View style={{ flexDirection: 'row', justifyContent: 'space-around', backgroundColor: '#fff', borderRadius: 22, paddingVertical: 12, marginBottom: 12, shadowColor: '#0B3D2A', shadowOpacity: 0.06, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 2 }}>
+      {acts.map((a) => (
+        <TouchableOpacity key={a.key} onPress={a.go} activeOpacity={0.8} style={{ alignItems: 'center', minWidth: 56 }} accessibilityLabel={a.label}>
+          <View style={{ width: a.key === 'add' ? 48 : 42, height: a.key === 'add' ? 48 : 42, borderRadius: 24, backgroundColor: a.key === 'add' ? a.c : a.c + '18', alignItems: 'center', justifyContent: 'center' }}>
+            <Ionicons name={a.icon} size={a.key === 'add' ? 24 : 19} color={a.key === 'add' ? '#fff' : a.c} />
+          </View>
+          <Text style={{ fontSize: 11, fontWeight: '700', color: a.key === 'add' ? a.c : colors.text, marginTop: 5 }}>{a.label}</Text>
+        </TouchableOpacity>
+      ))}
+    </View>
+  );
+
   const info = (
     <View style={{ flex: 1 }}>
       <Card>
@@ -117,24 +152,28 @@ export default function EventDetail({ route, navigation }) {
         <Field label="Dates" value={`${fmtDate(ev.startDate)}${ev.endDate && ev.endDate !== ev.startDate ? ' – ' + fmtDate(ev.endDate) : ''}`} />
         {ev.location ? <Field label="Location" value={ev.location} /> : null}
         {ev.description ? <Field label="Description" value={ev.description} /> : null}
-        {/* who has access: hidden until the small round button is tapped */}
-        <TouchableOpacity onPress={() => setShowAccess((v) => !v)} activeOpacity={0.7} style={[ui.row, { marginTop: 6 }]} accessibilityLabel="Show who has access">
-          <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: colors.primaryLight, alignItems: 'center', justifyContent: 'center', marginRight: 8 }}>
-            <Ionicons name={showAccess ? 'chevron-up' : 'people'} size={14} color={colors.primary} />
-          </View>
-          <Text style={{ color: colors.primary, fontWeight: '700', fontSize: 13 }}>
-            {showAccess ? 'Hide access' : `Who has access (${Object.keys(ev.memberNames || {}).length})`}
-          </Text>
-        </TouchableOpacity>
-        {showAccess ? (
-          <View style={{ marginTop: 8 }}>
-            <Field label="People with access" value={Object.values(ev.memberNames || {}).join(', ') || 'Admin only'} />
-            {(ev.expenseViewers || []).length ? (
-              <Field label="Can see all expenses" value={(ev.expenseViewers || []).map((uid) => ev.memberNames?.[uid]).filter(Boolean).join(', ')} />
-            ) : null}
+        {/* who has access: small round initials; tap one to see the name */}
+        {Object.keys(ev.memberNames || {}).length ? (
+          <View style={[ui.row, { marginTop: 10, flexWrap: 'wrap' }]}>
+            <Text style={{ color: colors.muted, fontSize: 12, marginRight: 8 }}>Access</Text>
+            {Object.entries(ev.memberNames || {}).map(([uid, name], k) => {
+              const c = AV_COLORS[k % AV_COLORS.length];
+              const viewer = (ev.expenseViewers || []).includes(uid);
+              return (
+                <TouchableOpacity
+                  key={uid}
+                  onPress={() => Alert.alert(name, viewer ? 'Has access and can see all expenses.' : 'Has access to this event.')}
+                  activeOpacity={0.8}
+                  style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: c, alignItems: 'center', justifyContent: 'center', marginRight: 6, marginBottom: 4, borderWidth: viewer ? 2 : 0, borderColor: '#F5B700' }}
+                >
+                  <Text style={{ color: '#fff', fontWeight: '800', fontSize: 12 }}>{initials(name)}</Text>
+                </TouchableOpacity>
+              );
+            })}
           </View>
         ) : null}
       </Card>
+      {actionRow}
 
       {fullView ? (
         <Card>
@@ -168,17 +207,6 @@ export default function EventDetail({ route, navigation }) {
               ))}
             </View>
           ) : null}
-          {Object.keys(byPerson).length > 1 ? (
-            <View style={{ marginTop: 10, paddingTop: 8, borderTopWidth: 1, borderTopColor: colors.border }}>
-              <Text style={{ color: colors.muted, fontSize: 12, marginBottom: 4 }}>BY PERSON</Text>
-              {Object.entries(byPerson).map(([name, amt]) => (
-                <View key={name} style={[ui.row, { justifyContent: 'space-between', paddingVertical: 3 }]}>
-                  <Text style={{ color: colors.text }}>{name}</Text>
-                  <Text style={{ color: colors.text }}>{money(amt)}</Text>
-                </View>
-              ))}
-            </View>
-          ) : null}
         </Card>
       ) : (
         <Card>
@@ -188,38 +216,12 @@ export default function EventDetail({ route, navigation }) {
         </Card>
       )}
 
-      <Button
-        title={fullView ? 'Event Report (PDF)' : 'My Expenses Report (PDF)'}
-        icon="document-text-outline"
-        variant="light"
-        loading={pdfBusy}
-        onPress={async () => {
-          setPdfBusy(true);
-          try {
-            await shareEventReport(ev, expenses, { preparedBy: profile.name });
-          } catch (err) {
-            Alert.alert('Could not create the report', err.message);
-          } finally {
-            setPdfBusy(false);
-          }
-        }}
-        style={{ marginBottom: 12 }}
-      />
-      {canManage ? (
-        <>
-          <Button title="Edit Event" variant="outline" icon="create-outline" onPress={() => navigation.navigate('EventForm', { event: ev })} style={{ marginBottom: 12 }} />
-          <Button title={ev.status === 'active' ? 'Mark Event Completed' : 'Reopen Event'} variant="outline" icon={ev.status === 'active' ? 'checkmark-done' : 'refresh'} onPress={toggleStatus} style={{ marginBottom: 12 }} />
-        </>
-      ) : null}
-      {isAdmin ? <Button title="Delete Event" variant="danger" icon="trash-outline" loading={delBusy} onPress={removeEvent} style={{ marginBottom: 12 }} /> : null}
     </View>
   );
 
   const items = (
     <View style={{ flex: 1 }}>
-      {canAdd ? (
-        <Button title="Add Expense to Event" icon="add" onPress={() => navigation.navigate('NewRequest', { eventId: ev.id })} style={{ marginBottom: 12 }} />
-      ) : !isAdmin && ev.status !== 'active' ? (
+      {!canAdd && !isAdmin && ev.status !== 'active' ? (
         <Text style={{ color: colors.muted, marginBottom: 12 }}>This event is completed. New expenses can't be added.</Text>
       ) : null}
       <Title style={{ marginTop: 0 }}>{fullView ? `Expenses (${expenses.length})` : `My expenses (${expenses.length})`}</Title>
