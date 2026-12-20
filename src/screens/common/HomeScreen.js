@@ -12,6 +12,7 @@ import { openAssistant } from '../../services/voice';
 import { colors } from '../../theme';
 import { money, moneyShort, spentAmount, expDate } from '../../utils/format';
 import { goTo } from '../../navigation/navRef';
+import { canInvest } from '../../utils/access';
 
 const COUNTED = ['approved', 'processing', 'partial', 'review', 'processed', 'settled', 'paid'];
 const ROLE = { admin: 'Admin', supervisor: 'Supervisor', user: 'Member' };
@@ -120,14 +121,14 @@ export default function HomeScreen({ navigation }) {
   const { width, isTablet } = useLayout();
   const isAdmin = profile.role === 'admin';
   const isSup = profile.role === 'supervisor';
-  const canShare = isAdmin || isSup;
+  const canShare = canInvest(profile);
   const expenses = useExpenses(profile);
   const bankTxns = useBankTxns(profile);
   const users = useUsers(isAdmin);
   const events = useEvents(profile);
   const inbox = useInbox(isAdmin);
   const reminders = useReminders(profile);
-  const gold = useMoneyEntries(profile, 'gold') || [];
+  const gold = useMoneyEntries(profile, canShare ? 'gold' : null) || [];
   const share = useMoneyEntries(profile, canShare ? 'share' : null) || [];
   const pocket = useMoneyEntries(profile, isAdmin ? null : 'personal') || [];
   const received = useReceivedFunds(isAdmin ? profile : null) || [];
@@ -172,7 +173,7 @@ export default function HomeScreen({ navigation }) {
     stats.push({ key: 'shares', icon: 'trending-up', color: '#5E35B1', bg: '#F2EEFC', ink: '#4527A0', label: 'Shares', value: money(net), sub: names ? `${names} share${names === 1 ? '' : 's'} · invested` : 'net invested', go: () => go('MoneySection', { section: 'share' }) });
   }
   const grams = Math.round(gold.reduce((t, e) => t + Number(e.grams || 0), 0) * 1000) / 1000;
-  stats.push({ key: 'gold', icon: 'diamond', color: '#A8841A', bg: '#FDF6E3', ink: '#7A5E0C', label: 'Gold', value: `${grams} g`, sub: goldPaid(gold), go: () => go('MoneySection', { section: 'gold' }) });
+  if (canShare) stats.push({ key: 'gold', icon: 'diamond', color: '#A8841A', bg: '#FDF6E3', ink: '#7A5E0C', label: 'Gold', value: `${grams} g`, sub: goldPaid(gold), go: () => go('MoneySection', { section: 'gold' }) });
 
   // ---------- badges ----------
   const dueRem = (reminders || []).filter((r) => r.forUid === profile.id && r.status !== 'done' && r.date <= todayISO()).length;
@@ -195,7 +196,7 @@ export default function HomeScreen({ navigation }) {
       : { icon: 'list', color: '#E8710A', label: 'My requests', go: 'My Requests', badge: myInfo },
     { icon: 'calendar-outline', color: '#7B4DD6', label: 'Events', go: 'Events', badge: 0, dot: activeEvents },
     { icon: 'wallet-outline', color: '#C2185B', label: 'Money', go: 'Money' },
-    { icon: 'trending-up', color: '#5E35B1', label: 'Investments', go: 'Investments' },
+    canShare && { icon: 'trending-up', color: '#5E35B1', label: 'Investments', go: 'Investments' },
     { icon: 'leaf-outline', color: '#2E7D32', label: 'Farms', go: 'Farms' },
     { icon: 'alarm-outline', color: '#5E35B1', label: 'Reminders', go: 'Reminders', badge: dueRem },
     isAdmin
@@ -205,7 +206,7 @@ export default function HomeScreen({ navigation }) {
       : { icon: 'pie-chart-outline', color: '#2D6CDF', label: 'Reports', go: 'Reports' },
     { icon: 'card-outline', color: '#00897B', label: 'Bank SMS', go: 'Bank', badge: bankPending },
     { icon: 'grid-outline', color: '#3C4A43', label: 'More', go: 'More', badge: isAdmin ? newUsers + (inbox || []).length : 0 },
-  ];
+  ].filter(Boolean);
   const cols = isTablet ? 8 : 4;
   const inner = Math.min(width, 1200) - 40 - (isTablet ? 56 : 0);
   const tileW = inner / cols;

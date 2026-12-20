@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
+import { canInvest } from '../../utils/access';
 import { View, Text, Alert, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useMoneyEntries, useMasterItems } from '../../hooks';
-import { addMoneyEntry, deleteMoneyEntry, addMasterItem } from '../../services/db';
+import { addMoneyEntry, updateMoneyEntry, deleteMoneyEntry, addMasterItem } from '../../services/db';
 import Select from '../../components/Select';
 import SharePortfolio from '../../components/SharePortfolio';
 import PdfButton from '../../components/PdfButton';
@@ -45,7 +46,7 @@ export default function MoneyBook({ book, profile }) {
 
   // Share market: account holders (admin & supervisors add them; Dropdown lists → Share account holders)
   const isShare = book === 'share';
-  const canAddHolder = ['admin', 'supervisor'].includes(profile.role);
+  const canAddHolder = canInvest(profile);
   const holders = masters.filter((m) => m.list === 'shareHolder' && m.active !== false).sort((a, b) => a.name.localeCompare(b.name));
   const holderName = (id) => (holders.find((h) => h.id === id) || {}).name || '';
   const shares = masters.filter((m) => m.list === 'shareName' && m.active !== false).sort((a, b) => a.name.localeCompare(b.name));
@@ -103,7 +104,8 @@ export default function MoneyBook({ book, profile }) {
         isShare && share && f.direction !== 'value'
           ? { shareId: share.id, shareName: share.name, symbol: share.symbol || '', qty: Number(f.qty) > 0 ? Number(f.qty) : null, price: Number(f.price) > 0 ? Number(f.price) : null }
           : { shareId: null, qty: null, price: null };
-      await addMoneyEntry(profile, book, {
+      const save = f.id ? (b, data) => updateMoneyEntry(f.id, profile, data) : (b, data) => addMoneyEntry(profile, b, data);
+      await save(book, {
         ...f,
         mode: f.direction === 'value' ? '' : f.mode,
         ...(isShare && f.holderId ? { holderId: f.holderId, holderName: holderName(f.holderId) } : { holderId: null }),
@@ -118,6 +120,13 @@ export default function MoneyBook({ book, profile }) {
     }
   };
 
+  // tap an entry to change it (people with Investments access can change every entry)
+  const canChange = isShare ? canInvest(profile) : isAdmin;
+  const edit = (e) => {
+    if (!canChange) return;
+    setF({ ...blank(), id: e.id, direction: e.direction, amount: String(e.amount || ''), amountEdited: true, date: e.date, party: e.party || '', mode: e.mode || 'UPI', note: e.note || '', holderId: e.holderId || null, shareId: e.shareId || null, qty: e.qty ? String(e.qty) : '', price: e.price ? String(e.price) : '' });
+    setAdding(true);
+  };
   const remove = (e) =>
     Alert.alert('Delete this entry?', `${dirLabel(e.direction)} · ${money(e.amount)} · ${fmtDate(e.date)}`, [
       { text: 'Cancel', style: 'cancel' },
@@ -145,7 +154,7 @@ export default function MoneyBook({ book, profile }) {
 
   return (
     <View>
-      {isAdmin && creators.length > 1 ? (
+      {creators.length > 1 ? (
         <Chips options={[{ key: 'all', label: 'Everyone' }, ...creators.map(([id, name]) => ({ key: id, label: name, icon: 'person-outline' }))]} value={who} onChange={setWho} />
       ) : null}
 
@@ -269,7 +278,7 @@ export default function MoneyBook({ book, profile }) {
             const d = meta.directions.find((x) => x.key === e.direction) || {};
             const c = e.direction === 'out' ? meta.color : e.direction === 'in' ? colors.info : colors.muted;
             return (
-              <View key={e.id} style={[ui.row, { paddingVertical: 10, borderTopWidth: i ? 1 : 0, borderTopColor: colors.border }]}>
+              <TouchableOpacity key={e.id} activeOpacity={canChange ? 0.7 : 1} onPress={() => edit(e)} style={[ui.row, { paddingVertical: 10, borderTopWidth: i ? 1 : 0, borderTopColor: colors.border }]}>
                 <Ionicons name={d.icon || 'ellipse-outline'} size={22} color={c} style={{ marginRight: 10 }} />
                 <View style={{ flex: 1 }}>
                   <Text style={{ fontWeight: '700', color: colors.text }}>
@@ -281,14 +290,16 @@ export default function MoneyBook({ book, profile }) {
                     {e.holderName ? ` · ${e.holderName}` : ''}
                     {e.party ? ` · ${e.party}` : ''}
                     {e.mode ? ` · ${e.mode}` : ''}
-                    {isAdmin && who === 'all' && creators.length > 1 ? ` · by ${e.createdByName}` : ''}
+                    {who === 'all' && creators.length > 1 ? ` · by ${e.createdByName}` : ''}
                   </Text>
                   {e.note ? <Text style={{ color: colors.text, fontSize: 13 }}>{e.note}</Text> : null}
                 </View>
-                <TouchableOpacity onPress={() => remove(e)} hitSlop={10}>
-                  <Ionicons name="trash-outline" size={18} color={colors.danger} />
-                </TouchableOpacity>
-              </View>
+                {canChange || e.createdBy === profile.id ? (
+                  <TouchableOpacity onPress={() => remove(e)} hitSlop={10}>
+                    <Ionicons name="trash-outline" size={18} color={colors.danger} />
+                  </TouchableOpacity>
+                ) : null}
+              </TouchableOpacity>
             );
           })}
         </Card>

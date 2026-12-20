@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../context/AuthContext';
 import { useLoans, useMoneyEntries, useReceivedFunds, useMasterItems } from '../../hooks';
 import { holdingsOf } from '../../utils/shares';
+import { canInvest } from '../../utils/access';
 import { cachedPrices } from '../../utils/sharePrice';
 import { useLayout } from '../../components/ui';
 import { Screen, Grid, Card, Chips, Button, Title, Input, Empty, Loader, styles as ui } from '../../components/ui';
@@ -24,7 +25,7 @@ const SECTIONS = [
   { key: 'borrowed', group: 'money', label: 'Money Borrowed', icon: 'arrow-down-circle', color: LOAN_COLORS.borrowed, sub: 'Loans taken, EMIs, repayments' },
   { key: 'personal', group: 'money', label: 'Pocket Money', icon: 'wallet', color: '#C2185B', sub: 'Money given to family & people', adminSub: 'Money given to you' },
   { key: 'received', group: 'money', label: 'Income', icon: 'cash', color: '#00897B', sub: 'Money that came in: repayments, crop sales, rent', adminOnly: true },
-  { key: 'share', group: 'invest', label: BOOKS.share.title, icon: 'trending-up', color: BOOKS.share.color, sub: 'Shares, holders & live prices', roles: ['admin', 'supervisor'] },
+  { key: 'share', group: 'invest', label: BOOKS.share.title, icon: 'trending-up', color: BOOKS.share.color, sub: 'Shares, holders & live prices' },
   { key: 'gold', group: 'invest', label: 'Gold', icon: 'diamond', color: '#C9A227', sub: 'Gold in ₹ and AED: grams, purity, ornaments' },
 ];
 export const sectionLabel = (k) => (SECTIONS.find((x) => x.key === k) || {}).label || 'Money';
@@ -33,13 +34,19 @@ export const sectionLabel = (k) => (SECTIONS.find((x) => x.key === k) || {}).lab
 export default function LoansScreen({ navigation, route, group = 'money' }) {
   const { profile } = useAuth();
   const isAdmin = profile.role === 'admin';
-  const sections = SECTIONS.filter((x) => x.group === group && (!x.adminOnly || isAdmin) && (!x.roles || x.roles.includes(profile.role))).map((x) =>
+  const sections = SECTIONS.filter((x) => x.group === group && (!x.adminOnly || isAdmin) && (x.group !== 'invest' || canInvest(profile))).map((x) =>
     x.adminSub && !isAdmin ? { ...x, sub: x.adminSub } : x
   );
   // a link straight to one section (e.g. from Home)
   React.useEffect(() => {
     if (route?.params?.section) navigation.navigate('MoneySection', { section: route.params.section });
   }, [route?.params?.section]);
+  if (group === 'invest' && !canInvest(profile))
+    return (
+      <Screen>
+        <Empty text="Investments are not switched on for you. Ask the admin to give you access." />
+      </Screen>
+    );
   return <MoneyHome profile={profile} sections={sections} onPick={(k) => navigation.navigate('MoneySection', { section: k })} />;
 }
 
@@ -56,6 +63,8 @@ export function MoneySection({ navigation, route }) {
     <Screen>
       {section === 'lent' || section === 'borrowed' ? (
         <LendBorrow key={section} type={section} navigation={navigation} profile={profile} />
+      ) : (section === 'gold' || section === 'share') && !canInvest(profile) ? (
+        <Empty text="Investments are not switched on for you. Ask the admin to give you access." />
       ) : section === 'gold' ? (
         <GoldBook profile={profile} />
       ) : section === 'personal' ? (
@@ -158,9 +167,9 @@ const sumAmt = (l, dir) => l.filter((e) => !dir || e.direction === dir).reduce((
 function MoneyHome({ profile, sections, onPick }) {
   const { width, isTablet } = useLayout();
   const isAdmin = profile.role === 'admin';
-  const canShare = ['admin', 'supervisor'].includes(profile.role);
+  const canShare = canInvest(profile);
   const loans = useLoans(profile) || [];
-  const gold = useMoneyEntries(profile, 'gold') || [];
+  const gold = useMoneyEntries(profile, canShare ? 'gold' : null) || [];
   const share = useMoneyEntries(profile, canShare ? 'share' : null) || [];
   const pocket = useMoneyEntries(profile, 'personal') || [];
   const received = useReceivedFunds(isAdmin ? profile : null) || [];

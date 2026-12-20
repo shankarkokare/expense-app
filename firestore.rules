@@ -14,6 +14,8 @@ service cloud.firestore {
     function isAdmin() { return approved() && me().role == 'admin'; }
     function isSupervisor() { return approved() && me().role == 'supervisor'; }
     function isUser() { return approved() && me().role == 'user'; }
+    // Investments (share market + gold): admin, or anyone the admin has switched on
+    function investor() { return isAdmin() || (approved() && me().get('investAccess', false) == true); }
 
     // ---- single admin marker ----
     match /meta/admin {
@@ -353,7 +355,7 @@ service cloud.firestore {
 
     // ---- dropdown lists: admin and supervisors add, change and delete every list ----
     match /masterItems/{itemId} {
-      function canEditList(list) { return isAdmin() || isSupervisor(); }
+      function canEditList(list) { return isAdmin() || isSupervisor() || (investor() && list in ['shareHolder', 'shareName', 'goldVendor']); }
       allow read: if approved();
       allow create: if approved()
         && request.resource.data.list in ['farmType', 'fertilizer', 'insecticide', 'workType', 'tillingType', 'unit', 'person', 'child', 'expenseItem', 'fundType', 'shareHolder', 'shareName', 'goldVendor']
@@ -363,7 +365,7 @@ service cloud.firestore {
       allow update: if canEditList(resource.data.list)
         && request.resource.data.list == resource.data.list
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active', 'name', 'category', 'fields', 'defaultRate', 'unit', 'upiId', 'phone', 'eventTypes', 'symbol']);
-      allow delete: if isAdmin() || isSupervisor();
+      allow delete: if canEditList(resource.data.list);
     }
 
     // ---- supervisor advance funds ----
@@ -435,19 +437,21 @@ service cloud.firestore {
         || (approved() && resource.data.get('recipientUid', null) == request.auth.uid)
         // supervisors pick the source of funds for an expense
         || (isSupervisor() && resource.data.book == 'received')
-        // share market: admin & supervisors only, all entries
-        || (isSupervisor() && resource.data.book == 'share');
+        // investments: people with access see every share and gold entry
+        || (investor() && resource.data.book in ['share', 'gold']);
       allow create: if approved()
         && request.resource.data.createdBy == request.auth.uid
         && validEntry(request.resource.data)
-        && (request.resource.data.book != 'share' || isAdmin() || isSupervisor())
+        && (!(request.resource.data.book in ['share', 'gold']) || investor())
         && (!adminBook(request.resource.data) || isAdmin() || autoReceived(request.resource.data));
-      allow update: if (isAdmin() || (approved() && resource.data.createdBy == request.auth.uid && (!adminBook(resource.data) || autoReceived(resource.data))))
+      allow update: if (isAdmin()
+          || (investor() && resource.data.book in ['share', 'gold'])
+          || (approved() && resource.data.createdBy == request.auth.uid && !(resource.data.book in ['share', 'gold']) && (!adminBook(resource.data) || autoReceived(resource.data))))
         && request.resource.data.createdBy == resource.data.createdBy
         && validEntry(request.resource.data);
       allow delete: if isAdmin()
-        || (isSupervisor() && resource.data.book == 'share')
-        || (approved() && resource.data.createdBy == request.auth.uid && !adminBook(resource.data))
+        || (investor() && resource.data.book in ['share', 'gold'])
+        || (approved() && resource.data.createdBy == request.auth.uid && !adminBook(resource.data) && !(resource.data.book in ['share', 'gold']))
         || ((isSupervisor() || (approved() && resource.data.createdBy == request.auth.uid)) && autoReceived(resource.data))
         // the owner of a loan removes a repayment someone else recorded
         || (approved() && resource.data.get('source', '') == 'loanpay'

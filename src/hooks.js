@@ -29,7 +29,7 @@ export const useBankTxns = (profile) =>
 export const useBankTxn = (id) => useLive((cb) => api.watchBankTxn(id, cb), [id], !!id);
 export const useLoans = (profile) => useLive((cb) => api.watchLoans(profile, cb), [profile?.id, profile?.role], !!profile);
 export const useMoneyEntries = (profile, book) =>
-  useLive((cb) => api.watchMoneyEntries(profile, book, cb), [profile?.id, profile?.role, book], !!profile && !!book);
+  useLive((cb) => api.watchMoneyEntries(profile, book, cb), [profile?.id, profile?.role, profile?.investAccess, book], !!profile && !!book);
 export const useLoan = (id) => useLive((cb) => api.watchLoan(id, cb), [id], !!id);
 export const useEvents = (profile) => useLive((cb) => api.watchEvents(profile, cb), [profile?.id, profile?.role], !!profile);
 export const useEvent = (id) => useLive((cb) => api.watchEvent(id, cb), [id], !!id);

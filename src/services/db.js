@@ -100,6 +100,9 @@ export const watchUsers = (cb) => listen(collection(db, 'users'), cb);
 export const setUserStatus = (uid, status) =>
   updateDoc(doc(db, 'users', uid), { status, statusUpdatedAt: serverTimestamp() });
 
+// Admin: switch Investments (share market + gold) on or off for a person
+export const setInvestAccess = (uid, on) => updateDoc(doc(db, 'users', uid), { investAccess: !!on, statusUpdatedAt: serverTimestamp() });
+
 // Admin: which users a supervisor may raise expense requests for
 export const setSupervisorUsers = (supervisorId, users) =>
   updateDoc(doc(db, 'users', supervisorId), {
@@ -1263,7 +1266,7 @@ export async function deleteLoan(id, loan) {
 export function watchMoneyEntries(profile, book, cb) {
   const col = collection(db, 'moneyEntries');
   const q =
-    profile.role === 'admin' || (profile.role === 'supervisor' && book === 'share')
+    profile.role === 'admin' || ((book === 'share' || book === 'gold') && profile.investAccess)
       ? query(col, where('book', '==', book))
       : book === 'personal'
       ? query(col, where('book', '==', book), where('recipientUid', '==', profile.id)) // money given to me
@@ -1294,6 +1297,7 @@ export const deleteMoneyEntry = (id) => deleteDoc(doc(db, 'moneyEntries', id));
 // Edit an entry (admin, or whoever created it); who created it never changes
 export const updateMoneyEntry = (id, profile, e) =>
   updateDoc(doc(db, 'moneyEntries', id), {
+    ...(e.direction ? { direction: e.direction } : {}),
     amount: Number(e.amount),
     date: e.date,
     party: (e.party || '').trim(),

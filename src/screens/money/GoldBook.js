@@ -3,6 +3,7 @@ import { View, Text, Alert, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useMoneyEntries, useMasterItems } from '../../hooks';
 import Select from '../../components/Select';
+import { canInvest } from '../../utils/access';
 import { addMoneyEntry, updateMoneyEntry, deleteMoneyEntry } from '../../services/db';
 import { Card, Chips, Button, Title, Input, Empty, Loader, Label, styles as ui } from '../../components/ui';
 import DateField from '../../components/DateField';
@@ -87,7 +88,7 @@ export default function GoldBook({ profile }) {
   const list = sortEntries(entries.filter((e) => filter === 'all' || itemsOf(e).some((it) => it.purity === filter)));
   const bk = breakup(f);
   const calc = bk.gold ? bk.total : null;
-  const canEdit = (e) => isAdmin || e.createdBy === profile.id;
+  const canEdit = () => canInvest(profile);
 
   const save = async () => {
     if (!isISODate(f.date)) return Alert.alert('Date', 'Choose the purchase date.');
@@ -211,8 +212,8 @@ export default function GoldBook({ profile }) {
             searchable={vendors.length > 8}
           />
           {!f.vendorId ? <Input label="Shop name" value={f.shop} onChangeText={(v) => upd({ shop: v })} placeholder="e.g. PNG Jewellers" /> : null}
-          {isAdmin || ['supervisor'].includes(profile.role) ? (
-            <Text style={{ color: colors.muted, fontSize: 11, marginTop: -6, marginBottom: 12 }}>Add vendors in More → Dropdown lists → Gold vendors.</Text>
+          {canInvest(profile) ? (
+            <Text style={{ color: colors.muted, fontSize: 11, marginTop: -6, marginBottom: 12 }}>Add vendors in Dropdown lists → Gold vendors.</Text>
           ) : null}
 
           <View style={[ui.row, { marginBottom: 8 }]}>
