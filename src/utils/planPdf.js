@@ -3,6 +3,7 @@ import * as Sharing from 'expo-sharing';
 import * as FileSystem from 'expo-file-system/legacy';
 import { money, fmtDate, todayISO } from './format';
 import { balances, settleUp, sharesOf, tripSpent } from './tripSplit';
+import { overall, subScores, bestIndex, showValue } from './analysis';
 
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const CSS = `body{font-family:Helvetica,Arial,sans-serif;color:#1A1F1C;padding:26px;font-size:12px}h1{font-size:22px;margin:0}h2{font-size:14px;color:#5E35B1;border-bottom:2px solid #5E35B1;padding-bottom:4px;margin:22px 0 8px}
@@ -23,6 +24,36 @@ async function share(html, name, title) {
   }
   if (!(await Sharing.isAvailableAsync())) throw new Error('Sharing is not available on this device.');
   await Sharing.shareAsync(target, { mimeType: 'application/pdf', dialogTitle: title, UTI: 'com.adobe.pdf' });
+}
+
+// sub-activities: factor × option tables, scores, and the overall ranking
+function analysisHtml(a) {
+  const opts = a.options || [];
+  const vals = a.values || {};
+  const subs = a.subs || [];
+  if (!opts.length || !subs.length) return '';
+  const res = overall(subs, opts, vals);
+  const head = `<tr><th></th>${opts.map((o) => `<th>${esc(o.name)}</th>`).join('')}</tr>`;
+  const ranking = res.subs.length
+    ? `<h3 style="font-size:12px;margin:10px 0 2px">Overall result</h3><table><tr><th>Rank</th><th>${esc(a.optionWord || 'Option')}</th>${res.subs.map((s) => `<th>${esc(s.name)}</th>`).join('')}<th>Overall / 100</th></tr>${res.ranked
+        .map((r, k) => `<tr class="${k === 0 ? 'chosen' : ''}"><td>${k + 1}</td><td><b>${esc(r.name)}</b></td>${r.bySub.map((v) => `<td>${v}</td>`).join('')}<td><b>${r.score}</b></td></tr>`)
+        .join('')}</table>`
+    : '';
+  const tables = subs
+    .map((s) => {
+      const sc = subScores(s, opts, vals);
+      const rows = (s.factors || [])
+        .map((f) => {
+          const b = bestIndex(f, opts, vals);
+          return `<tr><td>${esc(f.name)}<div class="sub">${f.kind === 'text' ? 'note' : (f.better === 'low' ? 'lower better' : 'higher better') + ' · importance ' + (f.weight || 3) + '/5'}</div></td>${opts
+            .map((o, i) => `<td class="${i === b ? 'pro' : ''}">${esc(showValue(f, (vals[o.id] || {})[f.id]))}${i === b ? ' ✓' : ''}</td>`)
+            .join('')}</tr>`;
+        })
+        .join('');
+      return `<h3 style="font-size:12px;margin:12px 0 2px">${esc(s.name)} <span class="sub">(importance ${s.weight || 3}/5)</span></h3><table>${head}${rows}<tr><td><b>Score / 100</b></td>${sc.map((x) => `<td><b>${x.score}</b></td>`).join('')}</tr></table>`;
+    })
+    .join('');
+  return ranking + tables;
 }
 
 // Event plan: summary, every activity with all options (pros / cons, chosen one), timeline, payments
@@ -53,6 +84,7 @@ export async function shareEventPlan(ev, plan, spent, by) {
         .join('');
       return `<h2>${esc(a.name)} — ${STATUS[a.status] || 'Not started'}</h2><div class="sub">${a.owner ? 'Owner ' + esc(a.ownerName || '') + ' · ' : ''}${a.due ? 'Due ' + fmtDate(a.due) + ' · ' : ''}${a.budget ? 'Budget ' + money(a.budget) : ''}</div>
 ${a.reason ? `<p><b>Why chosen:</b> ${esc(a.reason)}</p>` : ''}${a.note ? `<p>${esc(a.note)}</p>` : ''}
+${analysisHtml(a)}
 ${rows ? `<table><tr><th>Option</th><th>Price</th><th>Rating</th><th>Pros</th><th>Cons</th><th>Notes</th></tr>${rows}</table>` : '<p class="sub">No options added yet.</p>'}`;
     })
     .join('');

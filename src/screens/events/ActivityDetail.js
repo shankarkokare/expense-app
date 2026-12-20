@@ -12,6 +12,10 @@ import { colors } from '../../theme';
 import { money, fmtDate } from '../../utils/format';
 import { voiceCall } from '../../utils/call';
 import { PURPLE, STAGES, stageOf, shadow, Pill, Stars, PointList } from './planShared';
+import { SUB_TEMPLATES, overall } from '../../utils/analysis';
+
+const WORDS = ['Location', 'Vendor', 'Machine', 'Option'];
+const guessWord = (name) => (/locat|venue|place|site|land|hall/i.test(name || '') ? 'Location' : /machine|equip|generator/i.test(name || '') ? 'Machine' : 'Option');
 
 const blankOpt = () => ({ id: newId(), name: '', price: '', contact: '', phone: '', rating: 0, pros: [], cons: [], note: '' });
 
@@ -26,6 +30,8 @@ export default function ActivityDetail({ navigation, route }) {
   const [pick, setPick] = useState(null);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
+  const [view, setView] = useState('opts'); // opts | analysis | result
+  const [subName, setSubName] = useState('');
   const a = plan && plan.find((p) => p.id === id);
   React.useEffect(() => {
     if (a) navigation.setOptions({ title: a.name });
@@ -34,7 +40,16 @@ export default function ActivityDetail({ navigation, route }) {
   if (!a) return <Empty text="This activity was deleted." />;
 
   const opts = a.options || [];
-  const write = async (patch, close = true) => {
+  const word = a.optionWord || guessWord(a.name);
+  const subs = a.subs || [];
+  const res = overall(subs, opts, a.values || {});
+  const addSub = (t) => {
+    const sub = { id: newId(), name: t.name, icon: t.icon || 'analytics', color: t.color || PURPLE, weight: 3, factors: (t.factors || []).map((x) => ({ ...x, id: newId() })) };
+    write({ subs: [...subs, sub], ...(a.status === 'todo' ? { status: 'comparing' } : {}) });
+    setSheet(null);
+    setSubName('');
+    navigation.navigate('SubActivity', { eventId, actId: id, subId: sub.id });
+  };  const write = async (patch, close = true) => {
     setBusy(true);
     try {
       await updatePlanItem(eventId, id, profile, patch);
@@ -87,7 +102,7 @@ export default function ActivityDetail({ navigation, route }) {
               {[a.ownerName ? 'Owner ' + a.ownerName : null, a.due ? 'decide by ' + fmtDate(a.due) : null, a.budget ? 'budget ' + money(a.budget) : null].filter(Boolean).join(' · ') || 'Tap Edit to add owner, date and budget'}
             </Text>
           </View>
-          <TouchableOpacity onPress={() => { setD({ name: a.name, budget: a.budget ? String(a.budget) : '', due: a.due || '', owner: a.owner || null, note: a.note || '' }); setSheet('info'); }} hitSlop={8} style={{ padding: 6 }}>
+          <TouchableOpacity onPress={() => { setD({ word, name: a.name, budget: a.budget ? String(a.budget) : '', due: a.due || '', owner: a.owner || null, note: a.note || '' }); setSheet('info'); }} hitSlop={8} style={{ padding: 6 }}>
             <Ionicons name="create-outline" size={20} color={PURPLE} />
           </TouchableOpacity>
         </View>
@@ -113,8 +128,21 @@ export default function ActivityDetail({ navigation, route }) {
           </View>
         ) : null}
 
+        <View style={{ flexDirection: 'row', backgroundColor: '#E9EEEB', borderRadius: 16, padding: 4, marginBottom: 14 }}>
+          {[
+            ['opts', `${word}s`],
+            ['analysis', 'Analysis'],
+            ['result', 'Result'],
+          ].map(([k, l]) => (
+            <TouchableOpacity key={k} onPress={() => setView(k)} style={{ flex: 1, alignItems: 'center', paddingVertical: 9, borderRadius: 12, backgroundColor: view === k ? PURPLE : 'transparent' }}>
+              <Text style={{ fontWeight: '800', color: view === k ? '#fff' : colors.muted }}>{l}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+        {view === 'opts' ? (
+          <>
         <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 10 }}>
-          <Text style={{ flex: 1, fontSize: 16, fontWeight: '800', color: colors.text }}>Options · {opts.length}</Text>
+          <Text style={{ flex: 1, fontSize: 16, fontWeight: '800', color: colors.text }}>{word}s · {opts.length}</Text>
           {opts.length > 1 ? (
             <TouchableOpacity onPress={() => { setPick(a.chosenId || opts[0].id); setReason(a.reason || ''); setSheet('compare'); }} style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#F2EEFC', borderRadius: 12, paddingHorizontal: 10, paddingVertical: 7, marginRight: 6 }}>
               <Ionicons name="swap-vertical" size={14} color={PURPLE} />
@@ -123,10 +151,10 @@ export default function ActivityDetail({ navigation, route }) {
           ) : null}
           <TouchableOpacity onPress={() => { setD(blankOpt()); setSheet('option'); }} style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: PURPLE, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 7 }}>
             <Ionicons name="add" size={14} color="#fff" />
-            <Text style={{ color: '#fff', fontWeight: '800', fontSize: 12, marginLeft: 3 }}>Option</Text>
+            <Text style={{ color: '#fff', fontWeight: '800', fontSize: 12, marginLeft: 3 }}>{word}</Text>
           </TouchableOpacity>
         </View>
-        {opts.length ? null : <Empty icon="albums-outline" text="Add the vendors or places you are thinking about, with their price, pros and cons." />}
+        {opts.length ? null : <Empty icon="albums-outline" text={`Add the ${word.toLowerCase()}s you are thinking about, with price, pros and cons. Then use Analysis to compare them factor by factor.`} />}
         {[...opts]
           .sort((x, y) => (y.id === a.chosenId) - (x.id === a.chosenId))
           .map((o) => {
@@ -182,6 +210,77 @@ export default function ActivityDetail({ navigation, route }) {
               </View>
             );
           })}
+          </>
+        ) : null}
+        {view === 'analysis' ? (
+          <>
+            <Text style={{ fontSize: 12, color: colors.muted, marginBottom: 10 }}>
+              Break the decision into parts (e.g. Labour, Raw material). Each part has factors you fill in for every {word.toLowerCase()}.
+            </Text>
+            {subs.map((sb, i) => {
+                            const sc = res.subs.findIndex((x) => x.id === sb.id);
+              const leader = sc >= 0 ? [...res.rows].sort((x, y) => y.bySub[sc] - x.bySub[sc])[0] : null;
+              return (
+                <TouchableOpacity key={sb.id} onPress={() => navigation.navigate('SubActivity', { eventId, actId: id, subId: sb.id })} activeOpacity={0.85} style={[{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderRadius: 20, padding: 14, marginBottom: 10 }, shadow]}>
+                  <View style={{ width: 44, height: 44, borderRadius: 15, backgroundColor: sb.color || PURPLE, alignItems: 'center', justifyContent: 'center', marginRight: 12 }}>
+                    <Ionicons name={sb.icon || 'analytics'} size={21} color="#fff" />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 15, fontWeight: '800', color: colors.text }}>{sb.name}</Text>
+                    <Text style={{ fontSize: 12, color: colors.muted }} numberOfLines={1}>
+                      {(sb.factors || []).length} factors{leader && leader.bySub[sc] > 0 ? ` · leading: ${leader.name} (${leader.bySub[sc]})` : ''}
+                    </Text>
+                  </View>
+                  <Ionicons name="chevron-forward" size={18} color="#B5BDB9" />
+                </TouchableOpacity>
+              );
+            })}
+            <TouchableOpacity onPress={() => setSheet('sub')} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderStyle: 'dashed', borderColor: PURPLE, borderRadius: 16, paddingVertical: 13, marginBottom: 10 }}>
+              <Ionicons name="add" size={18} color={PURPLE} />
+              <Text style={{ color: PURPLE, fontWeight: '800', marginLeft: 6 }}>Add sub-activity</Text>
+            </TouchableOpacity>
+          </>
+        ) : null}
+        {view === 'result' ? (
+          !opts.length || !res.subs.length ? (
+            <Empty icon="trophy-outline" text={`Add ${word.toLowerCase()}s and at least one sub-activity with factors to see the result.`} />
+          ) : (
+            <>
+              {res.ranked.map((r, k) => (
+                <View key={r.id} style={[{ backgroundColor: '#fff', borderRadius: 20, padding: 14, marginBottom: 10, borderWidth: 2, borderColor: k === 0 && r.score > 0 ? '#1B7F5A' : 'transparent' }, shadow]}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                    <View style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: k === 0 ? '#F5B700' : '#EEF1EF', alignItems: 'center', justifyContent: 'center', marginRight: 10 }}>
+                      {k === 0 ? <Ionicons name="trophy" size={16} color="#fff" /> : <Text style={{ fontWeight: '800', color: colors.muted }}>{k + 1}</Text>}
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ fontSize: 16, fontWeight: '800', color: colors.text }}>{r.name}</Text>
+                      <Text style={{ fontSize: 11, color: colors.muted }}>
+                        {r.filled}/{r.total} factors filled{r.id === a.chosenId ? ' · chosen' : ''}
+                      </Text>
+                    </View>
+                    <Text style={{ fontSize: 24, fontWeight: '800', color: k === 0 ? '#1B7F5A' : colors.text }}>{r.score}</Text>
+                    <Text style={{ fontSize: 11, color: colors.muted, marginLeft: 2 }}>/100</Text>
+                  </View>
+                  {res.subs.map((sb, j) => (
+                    <View key={sb.id} style={{ flexDirection: 'row', alignItems: 'center', marginTop: 8 }}>
+                      <Text style={{ width: 110, fontSize: 11, color: colors.muted }} numberOfLines={1}>
+                        {sb.name}
+                      </Text>
+                      <View style={{ flex: 1, height: 8, borderRadius: 4, backgroundColor: '#EEF1EF', overflow: 'hidden' }}>
+                        <View style={{ width: `${r.bySub[j]}%`, height: 8, borderRadius: 4, backgroundColor: sb.color || PURPLE }} />
+                      </View>
+                      <Text style={{ width: 30, textAlign: 'right', fontSize: 11, fontWeight: '800', color: colors.text }}>{r.bySub[j]}</Text>
+                    </View>
+                  ))}
+                </View>
+              ))}
+              <Text style={{ fontSize: 11, color: colors.muted, marginBottom: 12 }}>Overall score = each sub-activity's score, weighted by its importance stars. Missing values count as zero, so fill in all factors for a fair result.</Text>
+              {res.ranked[0] && res.ranked[0].score > 0 && res.ranked[0].id !== a.chosenId ? (
+                <Button title={`Choose ${res.ranked[0].name}`} icon="trophy-outline" loading={busy} onPress={() => choose(opts.find((o) => o.id === res.ranked[0].id), `Best analysis score: ${res.ranked[0].score}/100 (${res.subs.map((sb, j) => sb.name + ' ' + res.ranked[0].bySub[j]).join(', ')})`)} style={{ marginBottom: 10 }} />
+              ) : null}
+            </>
+          )
+        ) : null}
         <Button
           title="Delete activity"
           variant="outline"
@@ -218,12 +317,40 @@ export default function ActivityDetail({ navigation, route }) {
       </Sheet>
 
       {/* activity info */}
-      <Sheet visible={sheet === 'info'} onClose={() => setSheet(null)} title="Edit activity" footer={<Button title="Save" loading={busy} disabled={!(d.name || '').trim()} onPress={() => write({ name: d.name.trim(), budget: Number(d.budget) || null, due: d.due || null, owner: d.owner || null, ownerName: d.owner ? ev.memberNames?.[d.owner] || '' : null, note: (d.note || '').trim() })} />}>
+      <Sheet visible={sheet === 'info'} onClose={() => setSheet(null)} title="Edit activity" footer={<Button title="Save" loading={busy} disabled={!(d.name || '').trim()} onPress={() => write({ optionWord: d.word || word, name: d.name.trim(), budget: Number(d.budget) || null, due: d.due || null, owner: d.owner || null, ownerName: d.owner ? ev.memberNames?.[d.owner] || '' : null, note: (d.note || '').trim() })} />}>
         <Input label="Name" value={d.name} onChangeText={(v) => setD({ ...d, name: v })} />
+        <Text style={{ fontSize: 13, color: colors.muted, marginBottom: 6 }}>You are comparing</Text>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginBottom: 12 }}>
+          {WORDS.map((w) => (
+            <TouchableOpacity key={w} onPress={() => setD({ ...d, word: w })} style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, marginRight: 6, marginBottom: 6, backgroundColor: (d.word || word) === w ? PURPLE : '#F0F2F1' }}>
+              <Text style={{ fontWeight: '700', color: (d.word || word) === w ? '#fff' : colors.text }}>{w}s</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
         <Input label="Budget (₹)" value={d.budget} onChangeText={(v) => setD({ ...d, budget: v })} keyboardType="decimal-pad" />
         <DateField label="Decide by" value={d.due || ''} onChange={(v) => setD({ ...d, due: v })} optional />
         {members.length ? <Select label="Owner" value={d.owner || null} options={members} onChange={(k) => setD({ ...d, owner: k })} placeholder="Who looks after it" /> : null}
         <Input label="Notes" value={d.note} onChangeText={(v) => setD({ ...d, note: v })} multiline />
+      </Sheet>
+
+      {/* add sub-activity */}
+      <Sheet visible={sheet === 'sub'} onClose={() => setSheet(null)} title="Add sub-activity" footer={<Button title="Add" disabled={!subName.trim()} onPress={() => addSub({ name: subName.trim() })} />}>
+        <Text style={{ fontSize: 12, color: colors.muted, marginBottom: 8 }}>Ready-made ones come with the usual factors. You can change them.</Text>
+        {SUB_TEMPLATES.filter((t) => !subs.some((x) => x.name === t.name)).map((t) => (
+          <TouchableOpacity key={t.name} onPress={() => addSub(t)} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 10, borderTopWidth: 1, borderTopColor: '#EEF1EF' }}>
+            <View style={{ width: 36, height: 36, borderRadius: 12, backgroundColor: t.color, alignItems: 'center', justifyContent: 'center', marginRight: 10 }}>
+              <Ionicons name={t.icon} size={17} color="#fff" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontWeight: '800', color: colors.text }}>{t.name}</Text>
+              <Text style={{ fontSize: 11, color: colors.muted }} numberOfLines={1}>
+                {t.factors.map((x) => x.name).join(' · ')}
+              </Text>
+            </View>
+            <Ionicons name="add-circle" size={22} color={PURPLE} />
+          </TouchableOpacity>
+        ))}
+        <Input label="Or your own" value={subName} onChangeText={setSubName} placeholder="e.g. Market demand" style={{ marginTop: 6 }} />
       </Sheet>
 
       {/* compare */}
