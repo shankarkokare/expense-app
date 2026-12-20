@@ -2,7 +2,7 @@ import React, { useLayoutEffect, useState } from 'react';
 import { View, Text, Alert, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../context/AuthContext';
-import { useEvent, useEventExpenses } from '../../hooks';
+import { useEvent, useEventExpenses, usePlan } from '../../hooks';
 import { setEventStatus, deleteEvent } from '../../services/db';
 import { Screen, Grid, Card, Field, Title, Chips, Button, Badge, Empty, Loader, useLayout, styles as ui } from '../../components/ui';
 import ExpenseCard from '../../components/ExpenseCard';
@@ -34,6 +34,7 @@ export default function EventDetail({ route, navigation }) {
   const { profile } = useAuth();
   const { isTablet } = useLayout();
   const ev = useEvent(id);
+  const plan = usePlan(ev ? id : null); // event management data, added to the export
   const isAdmin = profile.role === 'admin';
   // members the admin allowed to see every expense of this event
   const canSeeAll = !isAdmin && !!ev && (ev.expenseViewers || []).includes(profile.id);
@@ -112,7 +113,7 @@ export default function EventDetail({ route, navigation }) {
   const exportPdf = async () => {
     setPdfBusy(true);
     try {
-      await shareEventReport(ev, expenses, { preparedBy: profile.name });
+      await shareEventReport(ev, expenses, { preparedBy: profile.name, plan: plan || [], spent });
     } catch (err) {
       Alert.alert('Could not create the report', err.message);
     } finally {

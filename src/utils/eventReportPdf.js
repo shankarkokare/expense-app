@@ -1,3 +1,4 @@
+import { eventPlanHtml, PLAN_CSS } from './planPdf';
 // Event report as a PDF: every expense with its items, and the totals
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
@@ -10,7 +11,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<
 const COUNTED = ['approved', 'processing', 'partial', 'review', 'processed', 'settled', 'paid'];
 const PAID = ['partial', 'processed', 'settled', 'paid'];
 
-export function eventReportHtml(ev, expenses, { preparedBy } = {}) {
+export function eventReportHtml(ev, expenses, { preparedBy, plan, spent } = {}) {
   const type = (EVENT_TYPES.find((t) => t.key === ev.type) || {}).label || '';
   const list = [...expenses].sort((a, b) => (a.expenseDate || '').localeCompare(b.expenseDate || ''));
   const counted = list.filter((e) => COUNTED.includes(e.status));
@@ -72,6 +73,7 @@ export function eventReportHtml(ev, expenses, { preparedBy } = {}) {
     .items{color:#444;font-size:11px;margin-top:3px} tr.out td{color:#9AA19D;text-decoration:line-through}
     .total td{font-weight:bold;font-size:13px;border-top:2px solid #6A1B9A;border-bottom:none}
     table.mini{width:60%} .cols{display:flex;gap:16px} .cols>div{flex:1}
+    ${plan && plan.length ? PLAN_CSS : ''}
   </style></head><body>
   <div class="top">
     <h1>${esc(ev.name)} · Expense report</h1>
@@ -97,6 +99,7 @@ export function eventReportHtml(ev, expenses, { preparedBy } = {}) {
   </div>
   ${table('By vendor', byVendor)}
   <p class="muted" style="margin-top:18px">Rejected and cancelled expenses are struck through and not counted.</p>
+  ${plan && plan.length ? `<div class="plan" style="page-break-before:always">${eventPlanHtml(ev, plan, spent != null ? spent : total, preparedBy || '')}</div>` : ''}
   </body></html>`;
 }
 

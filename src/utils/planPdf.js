@@ -7,8 +7,10 @@ import { overall, subScores, bestIndex, showValue } from './analysis';
 
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const CSS = `body{font-family:Helvetica,Arial,sans-serif;color:#1A1F1C;padding:26px;font-size:12px}h1{font-size:22px;margin:0}h2{font-size:14px;color:#5E35B1;border-bottom:2px solid #5E35B1;padding-bottom:4px;margin:22px 0 8px}
-.sub{color:#6B7570;font-size:11px}table{width:100%;border-collapse:collapse;margin-top:6px}td,th{border:1px solid #E3E8E5;padding:6px 7px;text-align:left;vertical-align:top;font-size:11px}th{background:#F4F6F5}
+.sub{color:#6B7570;font-size:11px}table{width:100%;border-collapse:collapse;margin-top:6px}td,th{border:1px solid #E3E8E5;padding:6px 7px;text-align:left;vertical-align:top;font-size:11px}th{background:#F4F6F5;color:#1A1F1C;font-size:11px}
 .pro{color:#14603F}.con{color:#9B2C2C}.chosen{background:#EAF7F0}.pill{display:inline-block;border-radius:8px;padding:1px 7px;font-size:10px;font-weight:bold;background:#F2EEFC;color:#4527A0}.grid{display:flex;gap:10px}.box{flex:1;border:1px solid #E3E8E5;border-radius:8px;padding:8px}.big{font-size:16px;font-weight:bold}`;
+// same look, scoped under .plan so it can sit inside another report
+export const PLAN_CSS = CSS.replace(/(^|})\s*([^{}]+)\{/g, (m, end, sel) => `${end}${sel.split(',').map((x) => '.plan ' + x.trim()).join(',')}{`).replace(/\.plan body/g, '.plan');
 const STATUS = { todo: 'Not started', comparing: 'Comparing', final: 'Finalised', done: 'Done' };
 
 async function share(html, name, title) {
@@ -77,7 +79,8 @@ export function planSummary(ev, plan, spent) {
   const budget = Number(ev.budget) || acts.reduce((t, a) => t + (Number(a.budget) || 0), 0);
   return { acts, tasks, pays, reqs, booked, toPay, budget, spent, done: acts.filter((a) => a.status === 'done' || a.status === 'final').length };
 }
-export async function shareEventPlan(ev, plan, spent, by) {
+// the plan as HTML (summary, activities with analysis / requirements, timeline, payments)
+export function eventPlanHtml(ev, plan, spent, by) {
   const s = planSummary(ev, plan, spent);
   const t = todayISO();
   const optTable = (an) => {
@@ -117,13 +120,16 @@ ${a.note ? `<p>${esc(a.note)}</p>` : ''}${parts}`;
     })
     .join('');
   const tl = [...s.tasks].sort((a, b) => (a.date || '9').localeCompare(b.date || '9'));
-  const html = `<h1>${esc(ev.name)} — Event plan</h1><div class="sub">${ev.startDate ? fmtDate(ev.startDate) : ''}${ev.location ? ' · ' + esc(ev.location) : ''} · prepared by ${esc(by)} · ${fmtDate(t)}</div>
+  return `<h1>${esc(ev.name)} — Event plan</h1><div class="sub">${ev.startDate ? fmtDate(ev.startDate) : ''}${ev.location ? ' · ' + esc(ev.location) : ''} · prepared by ${esc(by)} · ${fmtDate(t)}</div>
 <h2>Summary</h2><div class="grid"><div class="box">Budget<div class="big">${money(s.budget)}</div></div><div class="box">Spent<div class="big">${money(s.spent)}</div></div><div class="box">Booked (finalised + requirements)<div class="big">${money(s.booked)}</div></div><div class="box">Still to pay<div class="big">${money(s.toPay)}</div></div></div>
 <p>Activities finalised or done: <b>${s.done} of ${s.acts.length}</b> · Tasks done: <b>${s.tasks.filter((x) => x.done).length} of ${s.tasks.length}</b></p>
 ${actHtml}
 <h2>Timeline</h2>${tl.length ? `<table><tr><th>Date</th><th>Task</th><th>Status</th></tr>${tl.map((x) => `<tr><td>${x.date ? fmtDate(x.date) : '—'}</td><td>${esc(x.title)}</td><td>${x.done ? 'Done' : x.date && x.date < t ? '<b style="color:#C0392B">Overdue</b>' : 'Pending'}</td></tr>`).join('')}</table>` : '<p class="sub">No tasks.</p>'}
 <h2>Payments</h2>${s.pays.length ? `<table><tr><th>Due</th><th>To</th><th>For</th><th>Amount</th><th>Status</th></tr>${[...s.pays].sort((a, b) => (a.date || '9').localeCompare(b.date || '9')).map((p) => `<tr><td>${p.date ? fmtDate(p.date) : '—'}</td><td>${esc(p.vendor)}</td><td>${esc(p.what || '')}</td><td>${money(p.amount)}</td><td>${p.paid ? 'Paid' : 'Due'}</td></tr>`).join('')}</table>` : '<p class="sub">No payments planned.</p>'}`;
-  await share(html, `${ev.name} plan`, `${ev.name} plan`);
+}
+
+export async function shareEventPlan(ev, plan, spent, by) {
+  await share(eventPlanHtml(ev, plan, spent, by), `${ev.name} plan`, `${ev.name} plan`);
 }
 
 // Trip: totals, each person, who pays whom, all expenses
