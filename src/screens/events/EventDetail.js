@@ -121,6 +121,7 @@ export default function EventDetail({ route, navigation }) {
   };
   const acts = [
     canAdd && { key: 'add', icon: 'add', label: 'Expense', c: '#1B7F5A', go: () => navigation.navigate('NewRequest', { eventId: ev.id }) },
+    { key: 'manage', icon: 'clipboard-outline', label: 'Manage', c: '#5E35B1', go: () => navigation.navigate('EventManage', { eventId: ev.id, spent }) },
     { key: 'pdf', icon: 'share-outline', label: pdfBusy ? '…' : 'Export', c: '#2D6CDF', go: exportPdf },
     canManage && { key: 'edit', icon: 'create-outline', label: 'Edit', c: '#E8710A', go: () => navigation.navigate('EventForm', { event: ev }) },
     canManage && { key: 'done', icon: ev.status === 'active' ? 'checkmark-done' : 'refresh', label: ev.status === 'active' ? 'Complete' : 'Reopen', c: '#7B4DD6', go: toggleStatus },

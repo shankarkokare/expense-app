@@ -34,6 +34,11 @@ import HomeScreen from '../screens/common/HomeScreen';
 import RemindersScreen from '../screens/common/RemindersScreen';
 import AppLock from '../components/AppLock';
 import CallProvider from '../components/CallProvider';
+import EventManage from '../screens/events/EventManage';
+import ActivityDetail from '../screens/events/ActivityDetail';
+import TripsScreen from '../screens/trips/TripsScreen';
+import TripForm from '../screens/trips/TripForm';
+import TripDetail from '../screens/trips/TripDetail';
 import PeopleScreen from '../screens/common/PeopleScreen';
 import ReminderAlert from '../components/ReminderAlert';
 
@@ -183,6 +188,11 @@ export default function RootNavigator() {
       <Stack.Screen name="LoanDetail" component={LoanDetail} options={{ title: 'Entry' }} />
       <Stack.Screen name="NewRequest" component={NewRequest} options={({ route }) => ({ title: route.params?.eventId ? 'Add Event Expense' : 'New Expense Request' })} />
       <Stack.Screen name="EventDetail" component={EventDetail} options={{ title: 'Event' }} />
+      <Stack.Screen name="EventManage" component={EventManage} options={{ title: 'Event management' }} />
+      <Stack.Screen name="ActivityDetail" component={ActivityDetail} options={{ title: 'Activity' }} />
+      <Stack.Screen name="Trips" component={TripsScreen} options={{ title: 'Trips' }} />
+      <Stack.Screen name="TripForm" component={TripForm} options={({ route }) => ({ title: route.params?.trip ? 'Edit trip' : 'New trip' })} />
+      <Stack.Screen name="TripDetail" component={TripDetail} options={{ title: 'Trip' }} />
       <Stack.Screen name="FundLedger" component={FundLedger} options={{ title: 'Advance fund' }} />
       <Stack.Screen name="MasterLists" component={MasterLists} options={{ title: 'Dropdown Lists' }} />
       <Stack.Screen name="Reminders" component={RemindersScreen} options={{ title: 'Reminders' }} />

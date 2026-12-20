@@ -1,3 +1,4 @@
+import * as planApi from './services/plan';
 import { useEffect, useState } from 'react';
 import * as api from './services/db';
 
@@ -47,3 +48,10 @@ export const useReceivedFunds = (profile) =>
 // Source-of-funds links (admin & supervisors)
 export const useFundUses = (enabled = true) => useLive((cb) => api.watchFundUses(cb), [], enabled);
 export const useReminders = (profile) => useLive((cb) => api.watchReminders(profile, cb), [profile?.id, profile?.role], !!profile);
+
+// event planning, trips and the people directory
+export const usePlan = (eventId) => useLive((cb) => planApi.watchPlan(eventId, cb), [eventId], !!eventId);
+export const useTrips = (profile) => useLive((cb) => planApi.watchTrips(profile, cb), [profile?.id, profile?.role], !!profile);
+export const useTrip = (id) => useLive((cb) => planApi.watchTrip(id, cb), [id], !!id);
+export const useTripItems = (id) => useLive((cb) => planApi.watchTripItems(id, cb), [id], !!id);
+export const useDirectory = (enabled = true) => useLive((cb) => planApi.watchDirectory(cb), [], enabled);

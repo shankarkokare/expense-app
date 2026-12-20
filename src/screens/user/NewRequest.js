@@ -41,7 +41,9 @@ export default function NewRequest({ navigation, route }) {
   const myExpenses = useExpenses(profile);
   const [f, setF] = useState(blank(profile.role === 'admin' ? 'personal' : fixedEventId ? 'event' : fixedCropId ? 'farm' : 'home'));
   const [busy, setBusy] = useState(false);
-  const [entry, setEntry] = useState('qty'); // item lines: qty × rate / rate & amount / amount only
+  // from Event management → Payments: amount and what it is for come filled in
+  const prefill = route?.params?.amount ? { itemName: route.params.note || '', amount: String(route.params.amount) } : null;
+  const [entry, setEntry] = useState(prefill ? 'amount' : 'qty'); // item lines: qty × rate / rate & amount / amount only
   const [bills, setBills] = useState([]); // local files, uploaded on submit
   const [progress, setProgress] = useState('');
   const set = (k) => (v) => setF((s) => ({ ...s, [k]: v }));
@@ -76,7 +78,7 @@ export default function NewRequest({ navigation, route }) {
   }, [fixedCrop?.id]);
   // Farm type changes the item list (fertilizers vs. expense items) → clear chosen items, keep crops
   useEffect(() => {
-    setF((s) => ({ ...s, manualTotal: '', sections: s.sections.map((sec) => ({ ...sec, lines: [blankLine()] })) }));
+    setF((s) => ({ ...s, manualTotal: '', sections: s.sections.map((sec, i) => ({ ...sec, lines: [prefill && i === 0 ? { ...blankLine(), ...prefill } : blankLine()] })) }));
   }, [f.subType]);
 
   // Item dropdown: fertilizers for Farm → Fertilizer, otherwise the admin's expense items for the category

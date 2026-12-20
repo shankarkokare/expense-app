@@ -5,6 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../context/AuthContext';
 import { useExpenses, useBankTxns, useUsers, useEvents, useInbox, useReminders, useMoneyEntries, useReceivedFunds, useAdminContact } from '../../hooks';
 import { publishAdminContact } from '../../services/db';
+import { publishDirectory } from '../../services/plan';
 import CallButtons from '../../components/CallButtons';
 import { todayISO } from '../../utils/format';
 import { Screen, Loader, useLayout } from '../../components/ui';
@@ -137,6 +138,11 @@ export default function HomeScreen({ navigation }) {
   React.useEffect(() => {
     if (isAdmin) publishAdminContact(profile).catch(() => {});
   }, [isAdmin, profile.name, profile.phone]);
+  // names of approved users, so anyone can add app users to a trip
+  const dirKey = (users || []).filter((u) => u.status === 'approved').map((u) => u.id + u.name).join('|');
+  React.useEffect(() => {
+    if (isAdmin && users && users.length) publishDirectory(users).catch(() => {});
+  }, [isAdmin, dirKey]);
   if (!expenses) return <Loader />;
 
   const go = (name, params) => goTo(navigation, name, params);
@@ -198,6 +204,7 @@ export default function HomeScreen({ navigation }) {
     { icon: 'wallet-outline', color: '#C2185B', label: 'Money', go: 'Money' },
     canShare && { icon: 'trending-up', color: '#5E35B1', label: 'Investments', go: 'Investments' },
     { icon: 'leaf-outline', color: '#2E7D32', label: 'Farms', go: 'Farms' },
+    { icon: 'airplane-outline', color: '#0E7C9C', label: 'Trips', go: 'Trips' },
     { icon: 'alarm-outline', color: '#5E35B1', label: 'Reminders', go: 'Reminders', badge: dueRem },
     isAdmin
       ? { icon: 'swap-horizontal', color: '#0E7C7B', label: 'Settlements', go: 'Settlements', badge: toSettle }

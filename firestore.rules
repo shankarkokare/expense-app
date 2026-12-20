@@ -25,6 +25,12 @@ service cloud.firestore {
     }
 
     // Admin's name & phone, so supervisors and users can call the admin
+    // names of approved users (so anyone can add app users to a trip); kept by the admin
+    match /meta/directory {
+      allow get: if approved();
+      allow create, update: if isAdmin();
+    }
+
     match /meta/adminContact {
       allow get: if approved();
       allow create, update: if isAdmin()
@@ -415,6 +421,31 @@ service cloud.firestore {
               && request.resource.data.createdBy == resource.data.createdBy
               && request.auth.uid in request.resource.data.members));
       allow delete: if isAdmin();
+
+      // event management: everyone with access to the event plans activities, options, tasks and payments
+      match /plan/{itemId} {
+        function member() { return isAdmin() || (approved() && request.auth.uid in get(/databases/$(database)/documents/events/$(eventId)).data.members); }
+        allow read, delete: if member();
+        allow create, update: if member() && request.resource.data.kind in ['activity', 'task', 'payment'];
+      }
+    }
+
+    // ---- trips: kept apart from the main expenses; app users on the trip see and edit it ----
+    match /trips/{tripId} {
+      function onTrip(d) { return isAdmin() || (approved() && request.auth.uid in d.members); }
+      allow read: if onTrip(resource.data);
+      allow create: if approved() && request.resource.data.createdBy == request.auth.uid
+        && request.auth.uid in request.resource.data.members
+        && request.resource.data.name is string && request.resource.data.name.size() > 0
+        && request.resource.data.people is list;
+      allow update: if onTrip(resource.data) && request.resource.data.createdBy == resource.data.createdBy;
+      allow delete: if isAdmin() || (approved() && resource.data.createdBy == request.auth.uid);
+      match /items/{itemId} {
+        function tripOk() { return isAdmin() || (approved() && request.auth.uid in get(/databases/$(database)/documents/trips/$(tripId)).data.members); }
+        allow read, delete: if tripOk();
+        allow create, update: if tripOk() && request.resource.data.kind in ['expense', 'settle']
+          && request.resource.data.amount is number && request.resource.data.amount > 0;
+      }
     }
 
     // ---- lend / borrow records ----
