@@ -13,31 +13,32 @@ import { PURPLE, shadow, Stars } from './planShared';
 const blankFactor = () => ({ id: newId(), name: '', kind: 'rating', better: 'high', unit: '', weight: 3 });
 const kindLabel = (k) => (FACTOR_KINDS.find((x) => x.key === k) || {}).label || k;
 
-// One sub-activity (e.g. Labour analysis): its factors, a value per location, and the compare result
-export default function SubActivity({ navigation, route }) {
+// One factor group inside an analysis (e.g. Labour): its factors, a value per location, and the compare result
+export default function FactorGroup({ navigation, route }) {
   const { profile } = useAuth();
-  const { eventId, actId, subId } = route.params;
+  const { eventId, actId, subId, groupId } = route.params;
   const plan = usePlan(eventId);
   const [tab, setTab] = useState(route.params.tab || 'Factors');
   const [fac, setFac] = useState(null);
   const [loc, setLoc] = useState(null);
   const [draft, setDraft] = useState({}); // number / text being typed
   const a = plan && plan.find((p) => p.id === actId);
-  const sub = a && (a.subs || []).find((s) => s.id === subId);
+  const an = a && (a.subs || []).find((s) => s.id === subId);
+  const sub = an && (an.groups || []).find((g) => g.id === groupId);
   React.useEffect(() => {
     if (sub) navigation.setOptions({ title: sub.name });
   }, [sub?.name]);
   if (!plan) return <Loader />;
-  if (!a || !sub) return <Empty text="This sub-activity was deleted." />;
+  if (!a || !sub) return <Empty text="This part was deleted." />;
 
-  const word = a.optionWord || 'Option';
-  const opts = a.options || [];
-  const values = a.values || {};
+  const word = an.optionWord || 'Option';
+  const opts = an.options || [];
+  const values = (a.values || {})[subId] || {};
   const facs = sub.factors || [];
   const cur = loc && opts.some((o) => o.id === loc) ? loc : opts[0] && opts[0].id;
   const write = (patch) => updatePlanItem(eventId, actId, profile, patch).catch((e) => Alert.alert('Could not save', e.message));
-  const writeSub = (p) => write({ subs: (a.subs || []).map((s) => (s.id === subId ? { ...s, ...p } : s)) });
-  const setVal = (oid, fid, v) => write({ [`values.${oid}.${fid}`]: v });
+  const writeSub = (p) => write({ subs: (a.subs || []).map((s) => (s.id === subId ? { ...s, groups: (s.groups || []).map((g) => (g.id === groupId ? { ...g, ...p } : g)) } : s)) });
+  const setVal = (oid, fid, v) => write({ [`values.${subId}.${oid}.${fid}`]: v });
   const saveFactor = () => {
     const x = { ...fac, name: fac.name.trim() };
     writeSub({ factors: facs.some((y) => y.id === x.id) ? facs.map((y) => (y.id === x.id ? x : y)) : [...facs, x] });
@@ -65,7 +66,7 @@ export default function SubActivity({ navigation, route }) {
     <>
       <View style={[{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderRadius: 18, padding: 14, marginBottom: 12 }, shadow]}>
         <View style={{ flex: 1 }}>
-          <Text style={{ fontWeight: '800', color: colors.text }}>Importance of this analysis</Text>
+          <Text style={{ fontWeight: '800', color: colors.text }}>Importance of {sub.name.toLowerCase()}</Text>
           <Text style={{ fontSize: 11, color: colors.muted }}>How much it counts in the overall result</Text>
         </View>
         <Stars value={Number(sub.weight) || 3} size={22} onChange={(v) => writeSub({ weight: v || 1 })} />
@@ -92,7 +93,7 @@ export default function SubActivity({ navigation, route }) {
 
   // ---------- fill in: one location at a time ----------
   const fillView = () => {
-    if (!opts.length) return <Empty icon="location-outline" text={`Add ${word.toLowerCase()}s on the activity page first.`} />;
+    if (!opts.length) return <Empty icon="location-outline" text={`Add ${word.toLowerCase()}s first (the ${word}s tab of the analysis).`} />;
     if (!facs.length) return <Empty icon="options-outline" text="Add factors first." />;
     const v = values[cur] || {};
     const sc = scores.find((s) => s.id === cur) || {};
