@@ -12,7 +12,7 @@ export const hidePricesFor = (e) => e.category === 'farm' && ['fertilizer', 'ins
 export const qtyText = (it) =>
   it.pumps ? `${it.quantity} ml (${it.pumps} pumps × ${it.mlPerPump} ml)` : it.quantity ? `${it.quantity}${it.unit ? ' ' + it.unit : ''}` : '';
 
-export function poHtml(e, vendor, businessName = 'Expense Manager') {
+export function poHtml(e, vendor, businessName = 'My Family Manager') {
   const noPrice = hidePricesFor(e) || !(Number(e.amount) > 0);
   const items = Array.isArray(e.items) && e.items.length ? e.items : [{ itemName: e.title, quantity: null, unit: '', rate: null, amount: e.amount }];
   const hasCrop = items.some((i) => i.cropName);

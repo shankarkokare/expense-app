@@ -36,7 +36,9 @@ import AppLock from '../components/AppLock';
 import CallProvider from '../components/CallProvider';
 import EventManage from '../screens/events/EventManage';
 import ActivityDetail from '../screens/events/ActivityDetail';
-import SubActivity from '../screens/events/SubActivity';
+import FactorGroup from '../screens/events/FactorGroup';
+import AnalysisDetail from '../screens/events/AnalysisDetail';
+import RequirementsDetail from '../screens/events/RequirementsDetail';
 import TripsScreen from '../screens/trips/TripsScreen';
 import BankLoansScreen from '../screens/loans/BankLoansScreen';
 import BankLoanForm from '../screens/loans/BankLoanForm';
@@ -194,7 +196,9 @@ export default function RootNavigator() {
       <Stack.Screen name="EventDetail" component={EventDetail} options={{ title: 'Event' }} />
       <Stack.Screen name="EventManage" component={EventManage} options={{ title: 'Event management' }} />
       <Stack.Screen name="ActivityDetail" component={ActivityDetail} options={{ title: 'Activity' }} />
-      <Stack.Screen name="SubActivity" component={SubActivity} options={{ title: 'Sub-activity' }} />
+      <Stack.Screen name="AnalysisDetail" component={AnalysisDetail} options={{ title: 'Analysis' }} />
+      <Stack.Screen name="RequirementsDetail" component={RequirementsDetail} options={{ title: 'Requirements' }} />
+      <Stack.Screen name="FactorGroup" component={FactorGroup} options={{ title: 'Factors' }} />
       <Stack.Screen name="Trips" component={TripsScreen} options={{ title: 'Trips' }} />
       <Stack.Screen name="BankLoans" component={BankLoansScreen} options={{ title: 'Loans' }} />
       <Stack.Screen name="BankLoanForm" component={BankLoanForm} options={({ route }) => ({ title: route.params?.loan ? 'Edit loan' : 'New loan' })} />

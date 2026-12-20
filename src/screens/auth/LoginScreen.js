@@ -1,11 +1,13 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { View, Text, Alert, TouchableOpacity, Image } from 'react-native';
+import { View, Text, Alert, TouchableOpacity, TextInput, ScrollView, KeyboardAvoidingView, Platform, ActivityIndicator, Dimensions } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { StatusBar } from 'expo-status-bar';
+import Svg, { Defs, LinearGradient, Stop, Rect } from 'react-native-svg';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { signInWithEmailAndPassword, signInWithCustomToken } from 'firebase/auth';
 import { auth } from '../../firebase';
 import { adminExists, requestLoginOtp, loginWithOtp } from '../../services/db';
-import { Screen, Input, Button, Card, Chips } from '../../components/ui';
 import { colors } from '../../theme';
 import { friendlyAuthError } from '../../utils/format';
 import { APP_BUILD } from '../../version';
@@ -84,56 +86,115 @@ export default function LoginScreen({ navigation }) {
     }
   };
 
+  const insets = useSafeAreaInsets();
+  const { width, height } = Dimensions.get('window');
   return (
-    <Screen edges={['top', 'bottom']} narrow>
-      <View style={{ alignItems: 'center', marginTop: 40, marginBottom: 28 }}>
-        <Image source={require('../../../assets/logo.png')} style={{ width: 96, height: 96, borderRadius: 24 }} />
-        <Text style={{ fontSize: 26, fontWeight: '800', marginTop: 14, color: colors.text }}>Expense Manager</Text>
-        <Text style={{ color: colors.muted, marginTop: 4 }}>Home · Farm · Child · Other expenses</Text>
+    <View style={{ flex: 1, backgroundColor: '#0B3D2A' }}>
+      <StatusBar style="light" />
+      {/* deep green gradient */}
+      <Svg width={width} height={height} style={{ position: 'absolute', top: 0, left: 0 }}>
+        <Defs>
+          <LinearGradient id="bg" x1="0" y1="0" x2="0.35" y2="1">
+            <Stop offset="0" stopColor="#0B3D2A" />
+            <Stop offset="0.45" stopColor="#14603F" />
+            <Stop offset="1" stopColor="#1B7F5A" />
+          </LinearGradient>
+        </Defs>
+        <Rect x="0" y="0" width={width} height={height} fill="url(#bg)" />
+      </Svg>
+      {/* floating section icons */}
+      {FLOAT.map((f) => (
+        <View key={f.icon} style={{ position: 'absolute', left: f.x * width, top: insets.top + f.y, width: f.s, height: f.s, borderRadius: f.s * 0.32, backgroundColor: f.c, alignItems: 'center', justifyContent: 'center', transform: [{ rotate: `${f.r}deg` }], elevation: 6, shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 8, shadowOffset: { width: 0, height: 4 } }}>
+          <Ionicons name={f.icon} size={f.s * 0.46} color="#fff" />
+        </View>
+      ))}
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
+        <ScrollView contentContainerStyle={{ flexGrow: 1, paddingTop: insets.top + 90, paddingBottom: insets.bottom + 16, paddingHorizontal: 20, maxWidth: 520, width: '100%', alignSelf: 'center' }} keyboardShouldPersistTaps="handled">
+          <View style={{ alignItems: 'center' }}>
+            <View style={{ width: 80, height: 80, borderRadius: 26, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', elevation: 8, shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 12, shadowOffset: { width: 0, height: 6 } }}>
+              <Ionicons name="home-outline" size={38} color="#14603F" />
+            </View>
+            <Text style={{ fontSize: 28, fontWeight: '800', marginTop: 18, color: '#fff' }}>My Family Manager</Text>
+            <Text style={{ color: 'rgba(255,255,255,0.8)', marginTop: 4, textAlign: 'center' }}>Everything your family spends, plans and owns</Text>
+          </View>
+          <View style={{ flex: 1, minHeight: 150 }} />
+
+          <View style={{ backgroundColor: 'rgba(255,255,255,0.10)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.18)', borderRadius: 28, padding: 18 }}>
+            <View style={{ flexDirection: 'row', backgroundColor: 'rgba(255,255,255,0.14)', borderRadius: 14, padding: 4, marginBottom: 12 }}>
+              {[
+                ['password', 'Password'],
+                ['code', 'Email code'],
+              ].map(([k, l]) => (
+                <TouchableOpacity key={k} onPress={() => setMethod(k)} style={{ flex: 1, alignItems: 'center', paddingVertical: 9, borderRadius: 11, backgroundColor: method === k ? '#fff' : 'transparent' }}>
+                  <Text style={{ fontWeight: '800', fontSize: 13, color: method === k ? '#14603F' : 'rgba(255,255,255,0.8)' }}>{l}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+            <GlassInput icon="mail-outline" label="Email" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" placeholder="you@example.com" />
+            {method === 'password' ? (
+              <>
+                <GlassInput icon="lock-closed-outline" label="Password" value={password} onChangeText={setPassword} secureTextEntry placeholder="••••••" onSubmitEditing={login} returnKeyType="go" />
+                <WhiteButton title="Log in" onPress={login} busy={busy} />
+              </>
+            ) : codeSent ? (
+              <>
+                <GlassInput icon="keypad-outline" label="6-digit code" value={code} onChangeText={setCode} keyboardType="number-pad" maxLength={6} placeholder="123456" />
+                <WhiteButton title="Log in with code" onPress={codeLogin} busy={busy} />
+                <TouchableOpacity disabled={cooldown > 0 || busy} onPress={sendCode} style={{ alignSelf: 'center', marginTop: 10 }}>
+                  <Text style={{ color: cooldown > 0 ? 'rgba(255,255,255,0.6)' : '#fff', fontWeight: '700' }}>{cooldown > 0 ? `Resend code in ${cooldown}s` : 'Resend code'}</Text>
+                </TouchableOpacity>
+              </>
+            ) : (
+              <WhiteButton title="Send login code" onPress={sendCode} busy={busy} />
+            )}
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 14 }}>
+              <TouchableOpacity onPress={() => navigation.navigate('ForgotPassword', { email: email.trim() })} hitSlop={8}>
+                <Text style={{ color: 'rgba(255,255,255,0.85)', fontSize: 13 }}>Forgot password?</Text>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={() => navigation.navigate('Register')} hitSlop={8}>
+                <Text style={{ color: '#fff', fontSize: 13, fontWeight: '800' }}>Create account</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+
+          {!hasAdmin ? (
+            <TouchableOpacity onPress={() => navigation.navigate('AdminSetup')} style={{ marginTop: 14, alignSelf: 'center', flexDirection: 'row', alignItems: 'center' }}>
+              <Ionicons name="shield-checkmark-outline" size={16} color="#fff" />
+              <Text style={{ color: '#fff', fontWeight: '700', marginLeft: 6 }}>First-time setup: Create Admin</Text>
+            </TouchableOpacity>
+          ) : null}
+          <Text style={{ color: 'rgba(255,255,255,0.55)', fontSize: 11, textAlign: 'center', marginTop: 16 }}>Build {APP_BUILD}</Text>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </View>
+  );
+}
+
+const FLOAT = [
+  { icon: 'cash-outline', c: '#E8710A', x: 0.08, y: 24, s: 52, r: -8 },
+  { icon: 'airplane-outline', c: '#0E7C9C', x: 0.74, y: 10, s: 58, r: 8 },
+  { icon: 'leaf-outline', c: '#7CB342', x: 0.43, y: 0, s: 38, r: -6 },
+  { icon: 'trending-up', c: '#5E35B1', x: 0.12, y: 290, s: 46, r: -6 },
+  { icon: 'calendar-outline', c: '#D81B60', x: 0.45, y: 335, s: 40, r: 6 },
+  { icon: 'diamond-outline', c: '#B8860B', x: 0.76, y: 305, s: 40, r: 8 },
+];
+
+function GlassInput({ icon, label, ...props }) {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(255,255,255,0.14)', borderRadius: 16, paddingHorizontal: 14, paddingVertical: 8, marginBottom: 10 }}>
+      <Ionicons name={icon} size={18} color="rgba(255,255,255,0.75)" />
+      <View style={{ flex: 1, marginLeft: 12 }}>
+        <Text style={{ fontSize: 11, color: 'rgba(255,255,255,0.7)' }}>{label}</Text>
+        <TextInput {...props} placeholderTextColor="rgba(255,255,255,0.4)" style={{ color: '#fff', fontSize: 15, fontWeight: '600', paddingVertical: 2 }} />
       </View>
+    </View>
+  );
+}
 
-      <Card style={{ padding: 20 }}>
-        <Chips
-          options={[
-            { key: 'password', label: 'Password', icon: 'key-outline' },
-            { key: 'code', label: 'Email code (OTP)', icon: 'mail-outline' },
-          ]}
-          value={method}
-          onChange={setMethod}
-          scroll={false}
-        />
-        <Input label="Email" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" placeholder="you@example.com" />
-        {method === 'password' ? (
-          <>
-            <Input label="Password" value={password} onChangeText={setPassword} secureTextEntry placeholder="••••••" />
-            <TouchableOpacity onPress={() => navigation.navigate('ForgotPassword', { email: email.trim() })} style={{ alignSelf: 'flex-end', marginTop: -6, marginBottom: 14 }}>
-              <Text style={{ color: colors.primary, fontWeight: '600' }}>Forgot password?</Text>
-            </TouchableOpacity>
-            <Button title="Log In" onPress={login} loading={busy} />
-          </>
-        ) : codeSent ? (
-          <>
-            <Input label="6-digit code" value={code} onChangeText={setCode} keyboardType="number-pad" maxLength={6} placeholder="123456" />
-            <Button title="Log In with Code" icon="log-in-outline" onPress={codeLogin} loading={busy} />
-            <TouchableOpacity disabled={cooldown > 0 || busy} onPress={sendCode} style={{ alignSelf: 'center', marginTop: 12 }}>
-              <Text style={{ color: cooldown > 0 ? colors.muted : colors.primary, fontWeight: '600' }}>{cooldown > 0 ? `Resend code in ${cooldown}s` : 'Resend code'}</Text>
-            </TouchableOpacity>
-          </>
-        ) : (
-          <Button title="Send Login Code" icon="mail-outline" onPress={sendCode} loading={busy} />
-        )}
-      </Card>
-
-      <TouchableOpacity onPress={() => navigation.navigate('Register')} style={{ padding: 14, alignItems: 'center' }}>
-        <Text style={{ color: colors.muted }}>
-          New supervisor or user? <Text style={{ color: colors.primary, fontWeight: '700' }}>Create account</Text>
-        </Text>
-      </TouchableOpacity>
-
-      {!hasAdmin ? (
-        <Button title="First-time setup: Create Admin" variant="outline" icon="shield-checkmark-outline" onPress={() => navigation.navigate('AdminSetup')} />
-      ) : null}
-      <Text style={{ color: colors.muted, fontSize: 12, textAlign: 'center', marginTop: 24 }}>Build {APP_BUILD}</Text>
-    </Screen>
+function WhiteButton({ title, onPress, busy }) {
+  return (
+    <TouchableOpacity onPress={onPress} disabled={busy} activeOpacity={0.85} style={{ backgroundColor: '#fff', borderRadius: 16, paddingVertical: 15, alignItems: 'center', marginTop: 4 }}>
+      {busy ? <ActivityIndicator color="#14603F" /> : <Text style={{ color: '#14603F', fontSize: 15, fontWeight: '800' }}>{title}</Text>}
+    </TouchableOpacity>
   );
 }

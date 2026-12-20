@@ -240,7 +240,7 @@ export default function CallProvider({ profile, children }) {
       <Modal visible={!!incoming && !call} animationType="slide" statusBarTranslucent onRequestClose={decline}>
         <View style={{ flex: 1, backgroundColor: '#0E5E43', alignItems: 'center', paddingTop: insets.top + 80, paddingBottom: insets.bottom + 50 }}>
           <Text style={{ color: 'rgba(255,255,255,0.85)' }}>
-            Incoming {incoming && incoming.type === 'video' ? 'video' : 'voice'} call · Expense Manager
+            Incoming {incoming && incoming.type === 'video' ? 'video' : 'voice'} call · My Family Manager
           </Text>
           <View style={{ marginTop: 50, width: 150, height: 150, borderRadius: 75, backgroundColor: '#2D6CDF', alignItems: 'center', justifyContent: 'center', borderWidth: 10, borderColor: 'rgba(255,255,255,0.15)' }}>
             <Text style={{ color: '#fff', fontSize: 48, fontWeight: '800' }}>{initials(incoming && incoming.fromName)}</Text>
@@ -269,7 +269,7 @@ export default function CallProvider({ profile, children }) {
         <View style={{ flex: 1, backgroundColor: isVideo ? '#1d2622' : '#0E5E43' }}>
           {isVideo && remote ? <RTCView streamURL={remote.toURL()} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} objectFit="cover" /> : null}
           <View style={{ alignItems: 'center', paddingTop: insets.top + (isVideo ? 30 : 80) }}>
-            <Text style={{ color: 'rgba(255,255,255,0.85)', fontSize: 13 }}>{isVideo ? 'Video call' : 'Voice call'} · Expense Manager</Text>
+            <Text style={{ color: 'rgba(255,255,255,0.85)', fontSize: 13 }}>{isVideo ? 'Video call' : 'Voice call'} · My Family Manager</Text>
             {!isVideo || !remote ? (
               <View style={{ marginTop: 50, width: 150, height: 150, borderRadius: 75, backgroundColor: '#2D6CDF', alignItems: 'center', justifyContent: 'center', borderWidth: 10, borderColor: 'rgba(255,255,255,0.15)' }}>
                 <Text style={{ color: '#fff', fontSize: 48, fontWeight: '800' }}>{initials(call && call.peer.name)}</Text>

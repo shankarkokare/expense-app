@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Expense Manager",
+    "name": "My Family Manager",
     "slug": "be-expense-manager",
     "version": "1.0.0",
     "ios": {
@@ -24,8 +24,8 @@
       [
         "expo-speech-recognition",
         {
-          "microphonePermission": "Allow Expense Manager to use the microphone for the voice assistant.",
-          "speechRecognitionPermission": "Allow Expense Manager to understand your spoken answers.",
+          "microphonePermission": "Allow My Family Manager to use the microphone for the voice assistant.",
+          "speechRecognitionPermission": "Allow My Family Manager to understand your spoken answers.",
           "androidSpeechServicePackages": [
             "com.google.android.googlequicksearchbox",
             "com.google.android.tts"
@@ -35,15 +35,15 @@
       [
         "expo-local-authentication",
         {
-          "faceIDPermission": "Use Face ID to unlock Expense Manager."
+          "faceIDPermission": "Use Face ID to unlock My Family Manager."
         }
       ],
       "expo-secure-store",
       [
         "@config-plugins/react-native-webrtc",
         {
-          "cameraPermission": "Allow Expense Manager to use your camera for video calls",
-          "microphonePermission": "Allow Expense Manager to use your microphone for calls"
+          "cameraPermission": "Allow My Family Manager to use your camera for video calls",
+          "microphonePermission": "Allow My Family Manager to use your microphone for calls"
         }
       ]
     ],

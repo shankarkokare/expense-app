@@ -55,7 +55,7 @@ export async function biometricKind() {
   }
 }
 
-export async function askBiometric(reason = 'Unlock Expense Manager') {
+export async function askBiometric(reason = 'Unlock My Family Manager') {
   try {
     const r = await LocalAuthentication.authenticateAsync({ promptMessage: reason, cancelLabel: 'Use MPIN', disableDeviceFallback: true });
     return !!r.success;

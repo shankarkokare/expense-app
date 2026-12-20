@@ -44,7 +44,7 @@ export function summaryHtml(doc, { preparedBy } = {}) {
   <div class="top"><h1>${esc(doc.title)}</h1><div class="s">${esc(doc.subtitle || '')}</div></div>
   <div class="stats">${stats}</div>
   ${tables}
-  <div class="foot">Prepared ${esc(fmtDate(todayISO()))}${preparedBy ? ' by ' + esc(preparedBy) : ''} · Expense Manager</div>
+  <div class="foot">Prepared ${esc(fmtDate(todayISO()))}${preparedBy ? ' by ' + esc(preparedBy) : ''} · My Family Manager</div>
   </body></html>`;
 }
 

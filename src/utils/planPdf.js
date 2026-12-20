@@ -27,15 +27,15 @@ async function share(html, name, title) {
 }
 
 // sub-activities: factor × option tables, scores, and the overall ranking
-function analysisHtml(a) {
-  const opts = a.options || [];
-  const vals = a.values || {};
-  const subs = a.subs || [];
+function analysisHtml(a, an) {
+  const opts = an.options || [];
+  const vals = (a.values || {})[an.id] || {};
+  const subs = an.groups || [];
   if (!opts.length || !subs.length) return '';
   const res = overall(subs, opts, vals);
   const head = `<tr><th></th>${opts.map((o) => `<th>${esc(o.name)}</th>`).join('')}</tr>`;
   const ranking = res.subs.length
-    ? `<h3 style="font-size:12px;margin:10px 0 2px">Overall result</h3><table><tr><th>Rank</th><th>${esc(a.optionWord || 'Option')}</th>${res.subs.map((s) => `<th>${esc(s.name)}</th>`).join('')}<th>Overall / 100</th></tr>${res.ranked
+    ? `<h3 style="font-size:12px;margin:10px 0 2px">Overall result</h3><table><tr><th>Rank</th><th>${esc(an.optionWord || 'Option')}</th>${res.subs.map((s) => `<th>${esc(s.name)}</th>`).join('')}<th>Overall / 100</th></tr>${res.ranked
         .map((r, k) => `<tr class="${k === 0 ? 'chosen' : ''}"><td>${k + 1}</td><td><b>${esc(r.name)}</b></td>${r.bySub.map((v) => `<td>${v}</td>`).join('')}<td><b>${r.score}</b></td></tr>`)
         .join('')}</table>`
     : '';
@@ -61,36 +61,64 @@ export function planSummary(ev, plan, spent) {
   const acts = plan.filter((p) => p.kind === 'activity');
   const tasks = plan.filter((p) => p.kind === 'task');
   const pays = plan.filter((p) => p.kind === 'payment');
+  const reqs = [];
+  acts.forEach((a) => (a.subs || []).filter((s) => s.type === 'requirements').forEach((s) => (s.items || []).forEach((it) => reqs.push({ ...it, actId: a.id, actName: a.name, subId: s.id }))));
+  const reqAmt = (it) => Number(it.cost) || Number(it.quote) || 0;
   const chosenPrice = (a) => {
-    const o = (a.options || []).find((x) => x.id === a.chosenId);
-    return o ? Number(o.price) || 0 : 0;
+    const subs = (a.subs || []).filter((s) => s.type === 'analysis');
+    const list = subs.length ? subs : [a];
+    return list.reduce((t, s) => {
+      const o = (s.options || []).find((x) => x.id === s.chosenId);
+      return t + (o ? Number(o.price) || 0 : 0);
+    }, 0);
   };
-  const booked = acts.reduce((t, a) => t + chosenPrice(a), 0);
-  const toPay = pays.filter((p) => !p.paid).reduce((t, p) => t + (Number(p.amount) || 0), 0);
+  const booked = acts.reduce((t, a) => t + chosenPrice(a), 0) + reqs.reduce((t, r) => t + reqAmt(r), 0);
+  const toPay = pays.filter((p) => !p.paid).reduce((t, p) => t + (Number(p.amount) || 0), 0) + reqs.filter((r) => !r.paid).reduce((t, r) => t + reqAmt(r), 0);
   const budget = Number(ev.budget) || acts.reduce((t, a) => t + (Number(a.budget) || 0), 0);
-  return { acts, tasks, pays, booked, toPay, budget, spent, done: acts.filter((a) => a.status === 'done' || a.status === 'final').length };
+  return { acts, tasks, pays, reqs, booked, toPay, budget, spent, done: acts.filter((a) => a.status === 'done' || a.status === 'final').length };
 }
 export async function shareEventPlan(ev, plan, spent, by) {
   const s = planSummary(ev, plan, spent);
   const t = todayISO();
-  const actHtml = s.acts
-    .map((a) => {
-      const rows = (a.options || [])
-        .map(
-          (o) => `<tr class="${o.id === a.chosenId ? 'chosen' : ''}"><td><b>${esc(o.name)}</b>${o.id === a.chosenId ? ' <span class="pill">CHOSEN</span>' : ''}${o.contact ? `<div class="sub">${esc(o.contact)} ${esc(o.phone || '')}</div>` : ''}</td>
+  const optTable = (an) => {
+    const rows = (an.options || [])
+      .map(
+        (o) => `<tr class="${o.id === an.chosenId ? 'chosen' : ''}"><td><b>${esc(o.name)}</b>${o.id === an.chosenId ? ' <span class="pill">FINALISED</span>' : ''}${o.contact ? `<div class="sub">${esc(o.contact)} ${esc(o.phone || '')}</div>` : ''}</td>
 <td>${o.price ? money(o.price) : '—'}</td><td>${'★'.repeat(Number(o.rating) || 0)}</td>
 <td class="pro">${(o.pros || []).map((x) => '+ ' + esc(x)).join('<br>')}</td><td class="con">${(o.cons || []).map((x) => '− ' + esc(x)).join('<br>')}</td><td>${esc(o.note || '')}</td></tr>`
-        )
-        .join('');
-      return `<h2>${esc(a.name)} — ${STATUS[a.status] || 'Not started'}</h2><div class="sub">${a.owner ? 'Owner ' + esc(a.ownerName || '') + ' · ' : ''}${a.due ? 'Due ' + fmtDate(a.due) + ' · ' : ''}${a.budget ? 'Budget ' + money(a.budget) : ''}</div>
-${a.reason ? `<p><b>Why chosen:</b> ${esc(a.reason)}</p>` : ''}${a.note ? `<p>${esc(a.note)}</p>` : ''}
-${analysisHtml(a)}
-${rows ? `<table><tr><th>Option</th><th>Price</th><th>Rating</th><th>Pros</th><th>Cons</th><th>Notes</th></tr>${rows}</table>` : '<p class="sub">No options added yet.</p>'}`;
+      )
+      .join('');
+    return rows ? `<table><tr><th>${esc(an.optionWord || 'Option')}</th><th>Price</th><th>Rating</th><th>Pros</th><th>Cons</th><th>Notes</th></tr>${rows}</table>` : '<p class="sub">Nothing added yet.</p>';
+  };
+  const reqTable = (rq) => {
+    const items = rq.items || [];
+    if (!items.length) return '<p class="sub">No requirements yet.</p>';
+    const amt = (it) => Number(it.cost) || Number(it.quote) || 0;
+    return `<table><tr><th>Requirement</th><th>Description</th><th>Quotation</th><th>Final cost</th><th>Status</th></tr>${items
+      .map((it) => `<tr><td><b>${esc(it.name)}</b></td><td>${esc(it.description || '')}</td><td>${it.quote ? money(it.quote) : '—'}${it.quoteFrom ? `<div class="sub">${esc(it.quoteFrom)}</div>` : ''}</td><td>${it.cost ? money(it.cost) : '—'}</td><td>${it.paid ? 'Paid' : 'To pay'}</td></tr>`)
+      .join('')}<tr><td colspan="3"><b>Estimated total</b></td><td colspan="2"><b>${money(items.reduce((t, x) => t + amt(x), 0))}</b></td></tr></table>`;
+  };
+  const actHtml = s.acts
+    .map((a) => {
+      const typed = (a.subs || []).filter((x) => x.type);
+      const parts = typed.length
+        ? typed
+            .map((sb) => {
+              if (sb.type === 'requirements') return `<h3 style="font-size:13px;margin:12px 0 2px">${esc(sb.name)} <span class="sub">(requirements)</span></h3>${reqTable(sb)}`;
+              const ch = (sb.options || []).find((o) => o.id === sb.chosenId);
+              return `<h3 style="font-size:13px;margin:12px 0 2px">${esc(sb.name)} <span class="sub">(analysis)</span></h3>${ch ? `<p><b>Finalised: ${esc(ch.name)}</b>${sb.reason ? ' — ' + esc(sb.reason) : ''}</p>` : ''}${analysisHtml(a, sb)}${optTable(sb)}`;
+            })
+            .join('')
+        : (a.options || []).length
+        ? analysisHtml({ values: { x: a.values || {} } }, { id: 'x', options: a.options, groups: a.subs || [], optionWord: a.optionWord }) + optTable(a)
+        : '<p class="sub">No sub-activities yet.</p>';
+      return `<h2>${esc(a.name)} — ${STATUS[a.status] || 'Not started'}</h2><div class="sub">${a.owner ? 'Owner ' + esc(a.ownerName || '') + ' · ' : ''}${a.due ? 'Decide by ' + fmtDate(a.due) + ' · ' : ''}${a.budget ? 'Budget ' + money(a.budget) : ''}</div>
+${a.note ? `<p>${esc(a.note)}</p>` : ''}${parts}`;
     })
     .join('');
   const tl = [...s.tasks].sort((a, b) => (a.date || '9').localeCompare(b.date || '9'));
   const html = `<h1>${esc(ev.name)} — Event plan</h1><div class="sub">${ev.startDate ? fmtDate(ev.startDate) : ''}${ev.location ? ' · ' + esc(ev.location) : ''} · prepared by ${esc(by)} · ${fmtDate(t)}</div>
-<h2>Summary</h2><div class="grid"><div class="box">Budget<div class="big">${money(s.budget)}</div></div><div class="box">Spent<div class="big">${money(s.spent)}</div></div><div class="box">Booked (chosen options)<div class="big">${money(s.booked)}</div></div><div class="box">Still to pay<div class="big">${money(s.toPay)}</div></div></div>
+<h2>Summary</h2><div class="grid"><div class="box">Budget<div class="big">${money(s.budget)}</div></div><div class="box">Spent<div class="big">${money(s.spent)}</div></div><div class="box">Booked (finalised + requirements)<div class="big">${money(s.booked)}</div></div><div class="box">Still to pay<div class="big">${money(s.toPay)}</div></div></div>
 <p>Activities finalised or done: <b>${s.done} of ${s.acts.length}</b> · Tasks done: <b>${s.tasks.filter((x) => x.done).length} of ${s.tasks.length}</b></p>
 ${actHtml}
 <h2>Timeline</h2>${tl.length ? `<table><tr><th>Date</th><th>Task</th><th>Status</th></tr>${tl.map((x) => `<tr><td>${x.date ? fmtDate(x.date) : '—'}</td><td>${esc(x.title)}</td><td>${x.done ? 'Done' : x.date && x.date < t ? '<b style="color:#C0392B">Overdue</b>' : 'Pending'}</td></tr>`).join('')}</table>` : '<p class="sub">No tasks.</p>'}
