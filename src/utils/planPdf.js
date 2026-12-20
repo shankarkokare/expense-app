@@ -4,6 +4,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import { money, fmtDate, todayISO } from './format';
 import { balances, settleUp, sharesOf, tripSpent } from './tripSplit';
 import { overall, subScores, bestIndex, showValue } from './analysis';
+import { costTotals, cheapestIndex, valueAmount, overPeriod, costPoints, lakh } from './costs';
 
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const CSS = `body{font-family:Helvetica,Arial,sans-serif;color:#1A1F1C;padding:26px;font-size:12px}h1{font-size:22px;margin:0}h2{font-size:14px;color:#5E35B1;border-bottom:2px solid #5E35B1;padding-bottom:4px;margin:22px 0 8px}
@@ -33,11 +34,11 @@ function analysisHtml(a, an) {
   const opts = an.options || [];
   const vals = (a.values || {})[an.id] || {};
   const subs = an.groups || [];
-  if (!opts.length || !subs.length) return '';
+  if (!opts.length || (!subs.length && !(an.costGroups || []).length)) return '';
   const res = overall(subs, opts, vals);
   const head = `<tr><th></th>${opts.map((o) => `<th>${esc(o.name)}</th>`).join('')}</tr>`;
   const ranking = res.subs.length
-    ? `<h3 style="font-size:12px;margin:10px 0 2px">Overall result</h3><table><tr><th>Rank</th><th>${esc(an.optionWord || 'Option')}</th>${res.subs.map((s) => `<th>${esc(s.name)}</th>`).join('')}<th>Overall / 100</th></tr>${res.ranked
+    ? `<h3 style="font-size:12px;margin:10px 0 2px">Rating result</h3><table><tr><th>Rank</th><th>${esc(an.optionWord || 'Option')}</th>${res.subs.map((s) => `<th>${esc(s.name)}</th>`).join('')}<th>Overall / 100</th></tr>${res.ranked
         .map((r, k) => `<tr class="${k === 0 ? 'chosen' : ''}"><td>${k + 1}</td><td><b>${esc(r.name)}</b></td>${r.bySub.map((v) => `<td>${v}</td>`).join('')}<td><b>${r.score}</b></td></tr>`)
         .join('')}</table>`
     : '';
@@ -55,7 +56,104 @@ function analysisHtml(a, an) {
       return `<h3 style="font-size:12px;margin:12px 0 2px">${esc(s.name)} <span class="sub">(importance ${s.weight || 3}/5)</span></h3><table>${head}${rows}<tr><td><b>Score / 100</b></td>${sc.map((x) => `<td><b>${x.score}</b></td>`).join('')}</tr></table>`;
     })
     .join('');
-  return ranking + tables;
+  // cost analysis
+  const months = Number(an.months) || 12;
+  const cg = an.costGroups || [];
+  const costsV = (a.costs || {})[an.id] || {};
+  const ct = costTotals(cg, opts, costsV, months);
+  let costHtml = '';
+  if (ct.items.length) {
+    const rowsC = cg
+      .map((g) => `<tr><td colspan="${opts.length + 1}" style="background:#FDF2F1;font-weight:bold;color:#C0392B">${esc(g.name)}</td></tr>` + (g.items || [])
+          .map((x) => {
+            const bi = cheapestIndex(x, opts, costsV);
+            return `<tr><td>${esc(x.name)}<div class="sub">${x.freq === 'once' ? 'one-time' : x.freq}</div></td>${opts
+              .map((o, i) => {
+                const v = overPeriod(x, valueAmount((costsV[o.id] || {})[x.id]), months);
+                return `<td class="${i === bi ? 'pro' : ''}">${v == null ? '—' : money(Math.round(v))}${i === bi ? ' ✓' : ''}</td>`;
+              })
+              .join('')}</tr>`;
+          })
+          .join(''))
+      .join('');
+    costHtml = `<h3 style="font-size:12px;margin:12px 0 2px">Cost analysis <span class="sub">(over ${months} months)</span></h3><table>${head}${rowsC}
+${ct.partial ? `<tr><td colspan="${opts.length + 1}" class="sub">Some costs are not entered: the cheapest is judged on the ${ct.commonCount} costs entered for every option.</td></tr>` : ''}<tr><td><b>Total ${months} months</b></td>${ct.rows.map((r) => `<td class="${ct.ranked[0] && r.id === ct.ranked[0].id ? 'pro' : ''}"><b>${money(r.total)}</b>${r.missing ? `<div class="sub">${r.missing} not entered</div>` : ''}</td>`).join('')}</tr>
+<tr><td>One-time</td>${ct.rows.map((r) => `<td>${money(r.once)}</td>`).join('')}</tr><tr><td>Per month</td>${ct.rows.map((r) => `<td>${money(r.perMonth)}</td>`).join('')}</tr></table>`;
+  }
+  // combined
+  const hasR = res.subs.length > 0;
+  const hasC = ct.items.length > 0 && ct.ranked.some((r) => r.total > 0);
+  let combHtml = '';
+  if (hasR && hasC) {
+    const w = an.ratingWeight == null ? 60 : Number(an.ratingWeight);
+    const comb = opts
+      .map((o) => {
+        const r = (res.rows.find((x) => x.id === o.id) || {}).score || 0;
+        const c = (ct.rows.find((x) => x.id === o.id) || {}).total || 0;
+        const cmp = (ct.rows.find((x) => x.id === o.id) || {}).compare || 0;
+        return { name: o.name, r, c, s: Math.round((w * r + (100 - w) * costPoints(cmp, ct.min)) / 100) };
+      })
+      .sort((x, y) => y.s - x.s);
+    combHtml = `<h3 style="font-size:12px;margin:12px 0 2px">Combined result <span class="sub">(rating ${w}% · cost ${100 - w}%)</span></h3><table><tr><th>Rank</th><th>${esc(an.optionWord || 'Option')}</th><th>Rating</th><th>Cost ${months} mo</th><th>Combined</th></tr>${comb
+      .map((x, k) => `<tr class="${k === 0 ? 'chosen' : ''}"><td>${k + 1}</td><td><b>${esc(x.name)}</b></td><td>${x.r}</td><td>${money(x.c)}</td><td><b>${x.s}</b></td></tr>`)
+      .join('')}</table>`;
+  }
+  return combHtml + ranking + tables + costHtml;
+}
+
+// Gantt: one bar per activity (created → decide-by), tasks ◆, payments ₹, today and event-day lines
+function ganttSvg(ev, s) {
+  const iso = (d) => (d && d.toDate ? d.toDate() : d && d.seconds ? new Date(d.seconds * 1000) : null);
+  const dayN = (str) => (str ? Math.floor(new Date(str + 'T00:00:00').getTime() / 86400000) : null);
+  const today = Math.floor(Date.now() / 86400000);
+  const acts = s.acts.map((a) => {
+    const c = iso(a.createdAt);
+    const st = c ? Math.floor(c.getTime() / 86400000) : today;
+    return { a, start: st, end: dayN(a.due) };
+  });
+  const tasks = s.tasks.filter((t) => t.date).map((t) => ({ t, d: dayN(t.date), act: t.activityId }));
+  const pays = s.pays.filter((p) => p.date).map((p) => ({ p, d: dayN(p.date), act: p.activityId }));
+  const evDay = dayN(ev.startDate);
+  const all = [today, evDay, ...acts.map((x) => x.start), ...acts.map((x) => x.end), ...tasks.map((x) => x.d), ...pays.map((x) => x.d)].filter((x) => x != null);
+  if (!acts.length && !tasks.length && !pays.length) return '';
+  const lo = Math.min(...all) - 2;
+  const hi = Math.max(...all) + 3;
+  const span = Math.max(7, hi - lo);
+  const L = 150;
+  const W = 640;
+  const X = (d) => L + ((W - L - 20) * (d - lo)) / span;
+  const general = { a: { id: '_', name: 'Other tasks & payments', color: '#7F8C8D', status: 'todo' }, start: null, end: null };
+  const rows = [...acts, ...(tasks.some((x) => !x.act) || pays.some((x) => !x.act) ? [general] : [])];
+  const H = 46 + rows.length * 40 + 30;
+  const prog = { todo: 0, comparing: 0.45, final: 0.8, done: 1 };
+  const STN = { todo: 'Not started', comparing: 'Comparing', final: 'Finalised', done: 'Done' };
+  let svg = '';
+  // month labels + date ticks
+  const step = span > 120 ? 14 : span > 50 ? 7 : span > 20 ? 5 : 2;
+  for (let d = lo; d <= hi; d++) {
+    const dt = new Date(d * 86400000);
+    if (dt.getUTCDate() === 1 || d === lo) svg += `<text x="${X(d) + 3}" y="12" font-size="10" fill="#6B7570" font-weight="bold">${dt.toLocaleString('en', { month: 'short', timeZone: 'UTC' })}</text><line x1="${X(d)}" y1="0" x2="${X(d)}" y2="${H - 24}" stroke="#E3E8E5"/>`;
+    if ((d - lo) % step === 0) svg += `<text x="${X(d)}" y="26" font-size="8" fill="#9AA39F" text-anchor="middle">${dt.getUTCDate()}</text>`;
+  }
+  rows.forEach((r, i) => {
+    const y = 40 + i * 40;
+    const c = r.a.color || '#5E35B1';
+    svg += `<text x="0" y="${y + 14}" font-size="11" font-weight="bold" fill="#1A1F1C">${esc(String(r.a.name).slice(0, 24))}</text><text x="0" y="${y + 27}" font-size="9" fill="#6B7570">${r.a.id === '_' ? '' : STN[r.a.status] || ''}</text>`;
+    if (r.start != null) {
+      const end = r.end != null ? r.end : Math.max(r.start + 1, today);
+      const w = Math.max(6, X(end) - X(r.start));
+      const pr = prog[r.a.status] || 0;
+      svg += `<rect x="${X(r.start)}" y="${y + 4}" width="${w}" height="16" rx="8" fill="${c}" opacity="${r.a.status === 'done' ? 0.35 : 0.18}"/>`;
+      if (pr && r.a.status !== 'done') svg += `<rect x="${X(r.start)}" y="${y + 4}" width="${Math.max(6, w * pr)}" height="16" rx="8" fill="${c}"/>`;
+      svg += `<text x="${X(r.start) + w + 4}" y="${y + 16}" font-size="8" fill="#6B7570">${r.end != null ? (r.a.status === 'done' ? 'done' : 'decide by') : 'no date'}</text>`;
+    }
+    tasks.filter((x) => (r.a.id === '_' ? !x.act : x.act === r.a.id)).forEach((x) => (svg += `<rect x="${X(x.d) - 5}" y="${y + 25}" width="10" height="10" transform="rotate(45 ${X(x.d)} ${y + 30})" fill="${x.t.done ? '#9AA39F' : '#2D6CDF'}"/>`));
+    pays.filter((x) => (r.a.id === '_' ? !x.act : x.act === r.a.id)).forEach((x) => (svg += `<circle cx="${X(x.d)}" cy="${y + 30}" r="6" fill="${x.p.paid ? '#9AA39F' : '#F5B700'}"/><text x="${X(x.d)}" y="${y + 33}" font-size="8" text-anchor="middle" fill="#fff" font-weight="bold">₹</text>`));
+  });
+  svg += `<line x1="${X(today)}" y1="30" x2="${X(today)}" y2="${H - 24}" stroke="#C0392B" stroke-dasharray="4 3"/><text x="${X(today) + 3}" y="${H - 12}" font-size="9" fill="#C0392B" font-weight="bold">Today</text>`;
+  if (evDay != null) svg += `<line x1="${X(evDay)}" y1="30" x2="${X(evDay)}" y2="${H - 24}" stroke="#5E35B1" stroke-width="2"/><text x="${X(evDay) > W - 140 ? X(evDay) - 3 : X(evDay) + 3}" text-anchor="${X(evDay) > W - 140 ? 'end' : 'start'}" y="${H - 2}" font-size="9" fill="#5E35B1" font-weight="bold">Event day ${fmtDate(ev.startDate)}</text>`;
+  const leg = `<div class="sub" style="margin-top:4px">Bar = activity from start to "decide by" (filled part = progress) · ◆ task · ₹ payment due · grey = done / paid</div>`;
+  return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;margin-top:8px">${svg}</svg>${leg}`;
 }
 
 // Event plan: summary, every activity with all options (pros / cons, chosen one), timeline, payments
@@ -124,7 +222,7 @@ ${a.note ? `<p>${esc(a.note)}</p>` : ''}${parts}`;
 <h2>Summary</h2><div class="grid"><div class="box">Budget<div class="big">${money(s.budget)}</div></div><div class="box">Spent<div class="big">${money(s.spent)}</div></div><div class="box">Booked (finalised + requirements)<div class="big">${money(s.booked)}</div></div><div class="box">Still to pay<div class="big">${money(s.toPay)}</div></div></div>
 <p>Activities finalised or done: <b>${s.done} of ${s.acts.length}</b> · Tasks done: <b>${s.tasks.filter((x) => x.done).length} of ${s.tasks.length}</b></p>
 ${actHtml}
-<h2>Timeline</h2>${tl.length ? `<table><tr><th>Date</th><th>Task</th><th>Status</th></tr>${tl.map((x) => `<tr><td>${x.date ? fmtDate(x.date) : '—'}</td><td>${esc(x.title)}</td><td>${x.done ? 'Done' : x.date && x.date < t ? '<b style="color:#C0392B">Overdue</b>' : 'Pending'}</td></tr>`).join('')}</table>` : '<p class="sub">No tasks.</p>'}
+<h2>Timeline</h2>${ganttSvg(ev, s)}${tl.length ? `<table><tr><th>Date</th><th>Task</th><th>Status</th></tr>${tl.map((x) => `<tr><td>${x.date ? fmtDate(x.date) : '—'}</td><td>${esc(x.title)}</td><td>${x.done ? 'Done' : x.date && x.date < t ? '<b style="color:#C0392B">Overdue</b>' : 'Pending'}</td></tr>`).join('')}</table>` : '<p class="sub">No tasks.</p>'}
 <h2>Payments</h2>${s.pays.length ? `<table><tr><th>Due</th><th>To</th><th>For</th><th>Amount</th><th>Status</th></tr>${[...s.pays].sort((a, b) => (a.date || '9').localeCompare(b.date || '9')).map((p) => `<tr><td>${p.date ? fmtDate(p.date) : '—'}</td><td>${esc(p.vendor)}</td><td>${esc(p.what || '')}</td><td>${money(p.amount)}</td><td>${p.paid ? 'Paid' : 'Due'}</td></tr>`).join('')}</table>` : '<p class="sub">No payments planned.</p>'}`;
 }
 

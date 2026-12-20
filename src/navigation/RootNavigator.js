@@ -37,6 +37,8 @@ import CallProvider from '../components/CallProvider';
 import EventManage from '../screens/events/EventManage';
 import ActivityDetail from '../screens/events/ActivityDetail';
 import FactorGroup from '../screens/events/FactorGroup';
+import CostGroup from '../screens/events/CostGroup';
+import CostCompare from '../screens/events/CostCompare';
 import AnalysisDetail from '../screens/events/AnalysisDetail';
 import RequirementsDetail from '../screens/events/RequirementsDetail';
 import TripsScreen from '../screens/trips/TripsScreen';
@@ -199,6 +201,8 @@ export default function RootNavigator() {
       <Stack.Screen name="AnalysisDetail" component={AnalysisDetail} options={{ title: 'Analysis' }} />
       <Stack.Screen name="RequirementsDetail" component={RequirementsDetail} options={{ title: 'Requirements' }} />
       <Stack.Screen name="FactorGroup" component={FactorGroup} options={{ title: 'Factors' }} />
+      <Stack.Screen name="CostGroup" component={CostGroup} options={{ title: 'Costs' }} />
+      <Stack.Screen name="CostCompare" component={CostCompare} options={{ title: 'Cost comparison' }} />
       <Stack.Screen name="Trips" component={TripsScreen} options={{ title: 'Trips' }} />
       <Stack.Screen name="BankLoans" component={BankLoansScreen} options={{ title: 'Loans' }} />
       <Stack.Screen name="BankLoanForm" component={BankLoanForm} options={({ route }) => ({ title: route.params?.loan ? 'Edit loan' : 'New loan' })} />
