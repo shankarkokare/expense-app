@@ -12,7 +12,7 @@ import Select from '../../components/Select';
 import { colors } from '../../theme';
 import { money, fmtDate, todayISO } from '../../utils/format';
 import { shareEventPlan, planSummary } from '../../utils/planPdf';
-import { PURPLE, ACT_TEMPLATES, stageOf, daysTo, whenLabel, shadow, Pill } from './planShared';
+import { PURPLE, ACT_TEMPLATES, stageOf, daysTo, whenLabel, shadow, Pill, ActivityParts } from './planShared';
 
 const TABS = ['Overview', 'Activities', 'Timeline', 'Payments', 'Report'];
 
@@ -168,7 +168,11 @@ export default function EventManage({ navigation, route }) {
                     {a.name}
                   </Text>
                   <Text style={{ fontSize: 12, color: colors.muted }} numberOfLines={1}>
-                    {ch ? ch.name : `${(a.options || []).length} option${(a.options || []).length === 1 ? '' : 's'}`}
+                    {a.compare === false
+                      ? [a.useTimeline ? `${s.tasks.filter((x) => x.activityId === a.id).length} tasks` : null, a.usePayments ? `${s.pays.filter((x) => x.activityId === a.id).length} payments` : null].filter(Boolean).join(' · ') || 'Simple activity'
+                      : ch
+                      ? ch.name
+                      : `${(a.options || []).length} option${(a.options || []).length === 1 ? '' : 's'}`}
                     {a.budget ? ` · budget ${money(a.budget)}` : ''}
                   </Text>
                 </View>
@@ -181,7 +185,7 @@ export default function EventManage({ navigation, route }) {
             <Text style={{ fontSize: 12, color: colors.muted, marginTop: 6, marginBottom: 6 }}>Suggested — tap to add</Text>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
               {sugg.map((t) => (
-                <TouchableOpacity key={t.name} onPress={() => save(() => addPlanItem(eventId, profile, { kind: 'activity', name: t.name, icon: t.icon, color: t.color, status: 'todo', options: [] }))} style={{ flexDirection: 'row', alignItems: 'center', borderWidth: 1.5, borderStyle: 'dashed', borderColor: t.color + '88', borderRadius: 12, paddingHorizontal: 10, paddingVertical: 7, marginRight: 6, marginBottom: 6 }}>
+                <TouchableOpacity key={t.name} onPress={() => setSheet({ kind: 'activity', data: { name: t.name, icon: t.icon, color: t.color, compare: !!t.compare, useTimeline: false, usePayments: false } })} style={{ flexDirection: 'row', alignItems: 'center', borderWidth: 1.5, borderStyle: 'dashed', borderColor: t.color + '88', borderRadius: 12, paddingHorizontal: 10, paddingVertical: 7, marginRight: 6, marginBottom: 6 }}>
                   <Ionicons name={t.icon} size={13} color={t.color} />
                   <Text style={{ color: t.color, fontWeight: '700', fontSize: 12, marginLeft: 5 }}>{t.name}</Text>
                 </TouchableOpacity>
@@ -211,7 +215,10 @@ export default function EventManage({ navigation, route }) {
             <TouchableOpacity onPress={() => updatePlanItem(eventId, x.id, profile, { done: !x.done }).catch((e) => Alert.alert('Error', e.message))} hitSlop={8} style={{ width: 26, height: 26, borderRadius: 8, borderWidth: 2, borderColor: c, backgroundColor: x.done ? c : '#fff', alignItems: 'center', justifyContent: 'center', marginRight: 10 }}>
               {x.done ? <Ionicons name="checkmark" size={16} color="#fff" /> : null}
             </TouchableOpacity>
-            <Text style={{ flex: 1, fontWeight: '700', color: colors.text, textDecorationLine: x.done ? 'line-through' : 'none' }}>{x.title}</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontWeight: '700', color: colors.text, textDecorationLine: x.done ? 'line-through' : 'none' }}>{x.title}</Text>
+              {x.actName ? <Text style={{ fontSize: 11, color: colors.muted }}>{x.actName}</Text> : null}
+            </View>
             {x.done ? <Pill text="Done" color={PURPLE} /> : w ? <Pill text={w.t} color={w.c} /> : null}
           </TouchableOpacity>
         </View>
@@ -237,6 +244,7 @@ export default function EventManage({ navigation, route }) {
             </Text>
             <Text style={{ fontSize: 12, color: colors.muted }} numberOfLines={1}>
               {p.what || 'Payment'}
+              {p.actName ? ' · ' + p.actName : ''}
               {p.paid ? ' · paid' : ''}
             </Text>
           </View>
@@ -324,7 +332,7 @@ export default function EventManage({ navigation, route }) {
     </>
   );
 
-  const fabFor = { Activities: ['Activity', () => setSheet({ kind: 'activity', data: { name: '', icon: 'list', color: PURPLE } })], Timeline: ['Task', () => setSheet({ kind: 'task', data: { title: '', date: '' } })], Payments: ['Payment', () => setSheet({ kind: 'payment', data: { vendor: '', what: '', amount: '', date: '' } })] }[tab];
+  const fabFor = { Activities: ['Activity', () => setSheet({ kind: 'activity', data: { name: '', icon: 'list', color: PURPLE, compare: false, useTimeline: false, usePayments: false } })], Timeline: ['Task', () => setSheet({ kind: 'task', data: { title: '', date: '' } })], Payments: ['Payment', () => setSheet({ kind: 'payment', data: { vendor: '', what: '', amount: '', date: '' } })] }[tab];
 
   return (
     <View style={{ flex: 1 }}>
@@ -345,11 +353,11 @@ export default function EventManage({ navigation, route }) {
         visible={sheet?.kind === 'activity'}
         onClose={() => setSheet(null)}
         title="New activity"
-        footer={<Button title="Add activity" loading={busy} disabled={!(d.name || '').trim()} onPress={() => save(() => addPlanItem(eventId, profile, { kind: 'activity', name: d.name.trim(), icon: d.icon, color: d.color, status: 'todo', options: [], budget: Number(d.budget) || null, due: d.due || null, owner: d.owner || null, ownerName: d.owner ? ev.memberNames?.[d.owner] || '' : null }))} />}
+        footer={<Button title="Add activity" loading={busy} disabled={!(d.name || '').trim()} onPress={() => save(() => addPlanItem(eventId, profile, { kind: 'activity', name: d.name.trim(), icon: d.icon, color: d.color, status: 'todo', options: [], compare: !!d.compare, useTimeline: !!d.useTimeline, usePayments: !!d.usePayments, budget: Number(d.budget) || null, due: d.due || null, owner: d.owner || null, ownerName: d.owner ? ev.memberNames?.[d.owner] || '' : null }))} />}
       >
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginBottom: 8 }}>
           {ACT_TEMPLATES.map((t) => (
-            <TouchableOpacity key={t.name} onPress={() => upd({ name: t.name, icon: t.icon, color: t.color })} style={{ flexDirection: 'row', alignItems: 'center', borderRadius: 12, paddingHorizontal: 10, paddingVertical: 6, marginRight: 6, marginBottom: 6, backgroundColor: d.name === t.name ? t.color : t.color + '14' }}>
+            <TouchableOpacity key={t.name} onPress={() => upd({ name: t.name, icon: t.icon, color: t.color, compare: !!t.compare })} style={{ flexDirection: 'row', alignItems: 'center', borderRadius: 12, paddingHorizontal: 10, paddingVertical: 6, marginRight: 6, marginBottom: 6, backgroundColor: d.name === t.name ? t.color : t.color + '14' }}>
               <Ionicons name={t.icon} size={13} color={d.name === t.name ? '#fff' : t.color} />
               <Text style={{ fontSize: 12, fontWeight: '700', marginLeft: 5, color: d.name === t.name ? '#fff' : t.color }}>{t.name}</Text>
             </TouchableOpacity>
@@ -359,6 +367,7 @@ export default function EventManage({ navigation, route }) {
         <Input label="Budget (₹, optional)" value={d.budget} onChangeText={(v) => upd({ budget: v })} keyboardType="decimal-pad" />
         <DateField label="Decide by (optional)" value={d.due || ''} onChange={(v) => upd({ due: v })} optional />
         {members.length ? <Select label="Owner (optional)" value={d.owner || null} options={members} onChange={(k) => upd({ owner: k })} placeholder="Who looks after it" /> : null}
+        <ActivityParts d={d} upd={upd} />
       </Sheet>
 
       {/* task */}

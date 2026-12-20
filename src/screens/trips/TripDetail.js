@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, TouchableOpacity, Alert, Share, TextInput } from 'react-native';
+import { View, Text, TouchableOpacity, Alert, Share, TextInput, ScrollView } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../context/AuthContext';
-import { useTrip, useTripItems } from '../../hooks';
-import { saveTripItem, deleteTripItem, setTripStatus, deleteTrip } from '../../services/plan';
+import { useTrip, useTripItems, useTripPlans } from '../../hooks';
+import { saveTripItem, deleteTripItem, setTripStatus, deleteTrip, saveTripPlan, deleteTripPlan, addTripGuest, newId } from '../../services/plan';
 import { updateDoc, doc } from 'firebase/firestore';
 import { db } from '../../firebase';
 import { Screen, Input, Button, Empty, Loader } from '../../components/ui';
@@ -26,6 +26,9 @@ export default function TripDetail({ navigation, route }) {
   const id = route.params.id;
   const trip = useTrip(id);
   const items = useTripItems(id);
+  const plans = useTripPlans(id);
+  const [pl, setPl] = useState(null); // day plan being added / edited
+  const [guest, setGuest] = useState('');
   const [tab, setTab] = useState('Expenses');
   const [f, setF] = useState(null); // expense being added / edited
   const [busy, setBusy] = useState(false);
@@ -34,7 +37,7 @@ export default function TripDetail({ navigation, route }) {
     if (trip && items && Math.round(trip.spent || 0) !== Math.round(tripSpent(items))) updateDoc(doc(db, 'trips', id), { spent: tripSpent(items) }).catch(() => {});
   }, [items, trip?.spent]);
   if (trip === false) return <Empty text="This trip was deleted or you don't have access." />;
-  if (!trip || !items) return <Loader />;
+  if (!trip || !items || !plans) return <Loader />;
 
   const people = trip.people || [];
   const nameOf = (pid) => (people.find((p) => p.id === pid) || {}).name || '?';
@@ -75,6 +78,45 @@ export default function TripDetail({ navigation, route }) {
       { text: 'Cancel', style: 'cancel' },
       { text: 'Yes, paid', onPress: () => saveTripItem(id, null, profile, { kind: 'settle', from: p.from, to: p.to, amount: p.amount, date: todayISO() }).catch((e) => Alert.alert('Error', e.message)) },
     ]);
+  // trip dates (max 60) for the date strip; planned days only in the list
+  const tripDays = (() => {
+    if (!trip.startDate) return [];
+    const out = [];
+    const end = trip.endDate && trip.endDate >= trip.startDate ? trip.endDate : trip.startDate;
+    const d = new Date(trip.startDate + 'T00:00:00');
+    while (out.length < 60) {
+      const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      out.push(iso);
+      if (iso >= end) break;
+      d.setDate(d.getDate() + 1);
+    }
+    return out;
+  })();
+  const planDays = [...new Set(plans.map((x) => x.date))].sort();
+  const savePl = async () => {
+    if (!pl.title.trim()) return Alert.alert('Plan', 'What is planned?');
+    setBusy(true);
+    try {
+      await saveTripPlan(id, pl.id || null, profile, { date: pl.date, time: (pl.time || '').trim(), title: pl.title.trim(), place: (pl.place || '').trim(), note: (pl.note || '').trim(), done: !!pl.done });
+      setPl(null);
+    } catch (e) {
+      Alert.alert('Could not save', e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const addGuestNow = async () => {
+    const n = guest.trim();
+    if (!n) return;
+    const p = { id: newId(), name: n, uid: null };
+    try {
+      await addTripGuest(id, [...people, p], profile);
+      setF((s) => (s ? { ...s, parts: { ...s.parts, [p.id]: s.mode === 'exact' ? '' : '1' } } : s));
+      setGuest('');
+    } catch (e) {
+      Alert.alert('Could not add', e.message);
+    }
+  };
   const exps = items.filter((i) => i.kind !== 'settle').sort((a, b) => (b.date || '').localeCompare(a.date || ''));
   const settles = items.filter((i) => i.kind === 'settle');
 
@@ -97,13 +139,63 @@ export default function TripDetail({ navigation, route }) {
         </View>
 
         <View style={{ flexDirection: 'row', backgroundColor: '#E9EEEB', borderRadius: 16, padding: 4, marginBottom: 14 }}>
-          {['Expenses', 'Balances', 'More'].map((t) => (
+          {['Plan', 'Expenses', 'Balances', 'More'].map((t) => (
             <TouchableOpacity key={t} onPress={() => setTab(t)} style={{ flex: 1, alignItems: 'center', paddingVertical: 9, borderRadius: 12, backgroundColor: tab === t ? TEAL : 'transparent' }}>
               <Text style={{ fontWeight: '800', color: tab === t ? '#fff' : colors.muted }}>{t}</Text>
             </TouchableOpacity>
           ))}
         </View>
 
+        {tab === 'Plan' ? (
+          <>
+            {tripDays.length ? (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, marginBottom: 14 }}>
+                {tripDays.map((day) => {
+                  const n = plans.filter((x) => x.date === day).length;
+                  const dt = new Date(day + 'T00:00:00');
+                  return (
+                    <TouchableOpacity key={day} onPress={() => setPl({ date: day, time: '', title: '', place: '', note: '' })} style={{ width: 54, alignItems: 'center', paddingVertical: 8, borderRadius: 16, marginRight: 6, backgroundColor: n ? TEAL : '#fff' }}>
+                      <Text style={{ fontSize: 10, fontWeight: '700', color: n ? 'rgba(255,255,255,0.85)' : colors.muted }}>{['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][dt.getDay()]}</Text>
+                      <Text style={{ fontSize: 18, fontWeight: '800', color: n ? '#fff' : colors.text }}>{dt.getDate()}</Text>
+                      <Text style={{ fontSize: 10, color: n ? '#fff' : '#B5BDB9' }}>{n ? `${n} plan${n === 1 ? '' : 's'}` : '+'}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+            ) : null}
+            {plans.length ? null : <Empty icon="calendar-outline" text={tripDays.length ? 'Tap a date above, or + Plan, to plan that day.' : 'Tap + Plan to add what you will do on a date.'} />}
+            {planDays.map((day) => (
+              <View key={day} style={{ marginBottom: 14 }}>
+                <Text style={{ fontWeight: '800', color: TEAL, marginBottom: 6 }}>
+                  {fmtDate(day)}
+                  {tripDays.indexOf(day) >= 0 ? `  ·  Day ${tripDays.indexOf(day) + 1}` : ''}
+                </Text>
+                {plans
+                  .filter((x) => x.date === day)
+                  .sort((x, y) => (x.time || '99').localeCompare(y.time || '99'))
+                  .map((x) => (
+                    <TouchableOpacity key={x.id} onPress={() => setPl({ ...x })} style={{ flexDirection: 'row', backgroundColor: '#fff', borderRadius: 16, padding: 12, marginBottom: 6, opacity: x.done ? 0.55 : 1 }}>
+                      <View style={{ width: 52 }}>
+                        <Text style={{ fontWeight: '800', color: colors.text, fontSize: 12 }}>{x.time || '—'}</Text>
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={{ fontWeight: '800', color: colors.text, textDecorationLine: x.done ? 'line-through' : 'none' }}>{x.title}</Text>
+                        {x.place ? (
+                          <Text style={{ fontSize: 12, color: colors.muted }}>
+                            <Ionicons name="location-outline" size={11} /> {x.place}
+                          </Text>
+                        ) : null}
+                        {x.note ? <Text style={{ fontSize: 12, color: colors.text, marginTop: 2 }}>{x.note}</Text> : null}
+                      </View>
+                      <TouchableOpacity onPress={() => saveTripPlan(id, x.id, profile, { done: !x.done })} hitSlop={8}>
+                        <Ionicons name={x.done ? 'checkmark-circle' : 'ellipse-outline'} size={22} color={TEAL} />
+                      </TouchableOpacity>
+                    </TouchableOpacity>
+                  ))}
+              </View>
+            ))}
+          </>
+        ) : null}
         {tab === 'Expenses' ? (
           <>
             {exps.length ? null : <Empty icon="receipt-outline" text="No expenses yet. Tap + Expense." />}
@@ -146,7 +238,8 @@ export default function TripDetail({ navigation, route }) {
               </>
             ) : null}
           </>
-        ) : tab === 'Balances' ? (
+        ) : null}
+        {tab === 'Balances' ? (
           <>
             <View style={{ backgroundColor: '#fff', borderRadius: 22, paddingHorizontal: 14, marginBottom: 14 }}>
               {bal.map((b, i) => (
@@ -188,7 +281,8 @@ export default function TripDetail({ navigation, route }) {
               </View>
             ) : null}
           </>
-        ) : (
+        ) : null}
+        {tab === 'More' ? (
           <>
             <Button title="Share PDF report" icon="document-text-outline" loading={busy} onPress={async () => { setBusy(true); try { await shareTripReport(trip, items, profile.name); } catch (e) { Alert.alert('Could not create the report', e.message); } finally { setBusy(false); } }} style={{ marginBottom: 10 }} />
             <Button title="Send summary on WhatsApp" variant="light" icon="logo-whatsapp" onPress={() => Share.share({ message: tripText(trip, items) })} style={{ marginBottom: 10 }} />
@@ -198,15 +292,43 @@ export default function TripDetail({ navigation, route }) {
               <Button title="Delete trip" variant="danger" icon="trash-outline" onPress={() => Alert.alert(`Delete ${trip.name}?`, 'The trip is removed for everyone.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Delete', style: 'destructive', onPress: () => deleteTrip(id).then(() => navigation.goBack()) }])} />
             ) : null}
           </>
-        )}
+        ) : null}
         <View style={{ height: 80 }} />
       </Screen>
+      {tab === 'Plan' ? (
+        <TouchableOpacity onPress={() => setPl({ date: tripDays[0] || todayISO(), time: '', title: '', place: '', note: '' })} activeOpacity={0.85} style={{ position: 'absolute', right: 20, bottom: 28, flexDirection: 'row', alignItems: 'center', backgroundColor: TEAL, borderRadius: 24, paddingHorizontal: 18, paddingVertical: 13, elevation: 6 }}>
+          <Ionicons name="add" size={20} color="#fff" />
+          <Text style={{ color: '#fff', fontWeight: '800', marginLeft: 6 }}>Plan</Text>
+        </TouchableOpacity>
+      ) : null}
       {tab === 'Expenses' ? (
         <TouchableOpacity onPress={openNew} activeOpacity={0.85} style={{ position: 'absolute', right: 20, bottom: 28, flexDirection: 'row', alignItems: 'center', backgroundColor: TEAL, borderRadius: 24, paddingHorizontal: 18, paddingVertical: 13, elevation: 6 }}>
           <Ionicons name="add" size={20} color="#fff" />
           <Text style={{ color: '#fff', fontWeight: '800', marginLeft: 6 }}>Expense</Text>
         </TouchableOpacity>
       ) : null}
+
+      <Sheet
+        visible={!!pl}
+        onClose={() => setPl(null)}
+        title={pl && pl.id ? 'Plan' : 'Plan for a day'}
+        footer={
+          <View style={{ flexDirection: 'row' }}>
+            {pl && pl.id ? <Button title="Delete" variant="danger" onPress={() => deleteTripPlan(id, pl.id).then(() => setPl(null))} style={{ flex: 1, marginRight: 8 }} /> : null}
+            <Button title="Save" loading={busy} onPress={savePl} style={{ flex: 2 }} />
+          </View>
+        }
+      >
+        {pl ? (
+          <>
+            <DateField label="Date" value={pl.date} onChange={(v) => setPl({ ...pl, date: v })} />
+            <Input label="Time (optional)" value={pl.time} onChangeText={(v) => setPl({ ...pl, time: v })} placeholder="e.g. 09:30" />
+            <Input label="What" value={pl.title} onChangeText={(v) => setPl({ ...pl, title: v })} placeholder="e.g. Beach and lunch at Baga" />
+            <Input label="Place (optional)" value={pl.place} onChangeText={(v) => setPl({ ...pl, place: v })} />
+            <Input label="Note (optional)" value={pl.note} onChangeText={(v) => setPl({ ...pl, note: v })} multiline placeholder="Booking number, who drives…" />
+          </>
+        ) : null}
+      </Sheet>
 
       <Sheet
         visible={!!f}
@@ -286,6 +408,13 @@ export default function TripDetail({ navigation, route }) {
                 </View>
               );
             })}
+            <View style={{ flexDirection: 'row', alignItems: 'center', borderWidth: 1.5, borderStyle: 'dashed', borderColor: TEAL, borderRadius: 14, paddingHorizontal: 10, marginTop: 8 }}>
+              <Ionicons name="person-add-outline" size={16} color={TEAL} />
+              <TextInput value={guest} onChangeText={setGuest} onSubmitEditing={addGuestNow} placeholder="Add a guest to share with" placeholderTextColor="#9AA39E" returnKeyType="done" blurOnSubmit={false} style={{ flex: 1, paddingVertical: 9, marginLeft: 8, color: colors.text }} />
+              <TouchableOpacity onPress={addGuestNow} hitSlop={8}>
+                <Text style={{ color: TEAL, fontWeight: '800' }}>Add</Text>
+              </TouchableOpacity>
+            </View>
             {f.mode === 'exact' && Number(f.amount) > 0 ? <Text style={{ marginTop: 6, color: Math.abs(exactLeft) > 0.5 ? '#C0392B' : '#1B7F5A', fontWeight: '700' }}>{Math.abs(exactLeft) > 0.5 ? `${money(Math.abs(exactLeft))} ${exactLeft > 0 ? 'left to give' : 'too much'}` : 'Adds up ✓'}</Text> : null}
           </>
         ) : null}

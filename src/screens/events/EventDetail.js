@@ -144,10 +144,7 @@ export default function EventDetail({ route, navigation }) {
     <View style={{ flex: 1 }}>
       <Card>
         <View style={[ui.row, { justifyContent: 'space-between', marginBottom: 6 }]}>
-          <View style={ui.row}>
-            <Ionicons name={t.icon} size={20} color={t.color} style={{ marginRight: 6 }} />
-            <Text style={{ fontWeight: '700', color: t.color }}>{t.label}</Text>
-          </View>
+          <View />
           <Badge meta={EVENT_STATUS[ev.status]} />
         </View>
         <Field label="Dates" value={`${fmtDate(ev.startDate)}${ev.endDate && ev.endDate !== ev.startDate ? ' – ' + fmtDate(ev.endDate) : ''}`} />

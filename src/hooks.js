@@ -55,3 +55,7 @@ export const useTrips = (profile) => useLive((cb) => planApi.watchTrips(profile,
 export const useTrip = (id) => useLive((cb) => planApi.watchTrip(id, cb), [id], !!id);
 export const useTripItems = (id) => useLive((cb) => planApi.watchTripItems(id, cb), [id], !!id);
 export const useDirectory = (enabled = true) => useLive((cb) => planApi.watchDirectory(cb), [], enabled);
+export const useTripPlans = (id) => useLive((cb) => planApi.watchTripPlans(id, cb), [id], !!id);
+export const useBankLoans = (enabled = true) => useLive((cb) => planApi.watchBankLoans(cb), [], enabled);
+export const useBankLoan = (id) => useLive((cb) => planApi.watchBankLoan(id, cb), [id], !!id);
+export const useLoanPayments = (id) => useLive((cb) => planApi.watchLoanPayments(id, cb), [id], !!id);

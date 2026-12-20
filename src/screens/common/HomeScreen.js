@@ -13,7 +13,7 @@ import { openAssistant } from '../../services/voice';
 import { colors } from '../../theme';
 import { money, moneyShort, spentAmount, expDate } from '../../utils/format';
 import { goTo } from '../../navigation/navRef';
-import { canInvest } from '../../utils/access';
+import { canInvest, canLoans } from '../../utils/access';
 
 const COUNTED = ['approved', 'processing', 'partial', 'review', 'processed', 'settled', 'paid'];
 const ROLE = { admin: 'Admin', supervisor: 'Supervisor', user: 'Member' };
@@ -205,6 +205,7 @@ export default function HomeScreen({ navigation }) {
     canShare && { icon: 'trending-up', color: '#5E35B1', label: 'Investments', go: 'Investments' },
     { icon: 'leaf-outline', color: '#2E7D32', label: 'Farms', go: 'Farms' },
     { icon: 'airplane-outline', color: '#0E7C9C', label: 'Trips', go: 'Trips' },
+    canLoans(profile) && { icon: 'business-outline', color: '#3C4A43', label: 'Loans', go: 'BankLoans' },
     { icon: 'alarm-outline', color: '#5E35B1', label: 'Reminders', go: 'Reminders', badge: dueRem },
     isAdmin
       ? { icon: 'swap-horizontal', color: '#0E7C7B', label: 'Settlements', go: 'Settlements', badge: toSettle }

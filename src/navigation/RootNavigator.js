@@ -38,6 +38,9 @@ import EventManage from '../screens/events/EventManage';
 import ActivityDetail from '../screens/events/ActivityDetail';
 import SubActivity from '../screens/events/SubActivity';
 import TripsScreen from '../screens/trips/TripsScreen';
+import BankLoansScreen from '../screens/loans/BankLoansScreen';
+import BankLoanForm from '../screens/loans/BankLoanForm';
+import BankLoanDetail from '../screens/loans/BankLoanDetail';
 import TripForm from '../screens/trips/TripForm';
 import TripDetail from '../screens/trips/TripDetail';
 import PeopleScreen from '../screens/common/PeopleScreen';
@@ -193,6 +196,9 @@ export default function RootNavigator() {
       <Stack.Screen name="ActivityDetail" component={ActivityDetail} options={{ title: 'Activity' }} />
       <Stack.Screen name="SubActivity" component={SubActivity} options={{ title: 'Sub-activity' }} />
       <Stack.Screen name="Trips" component={TripsScreen} options={{ title: 'Trips' }} />
+      <Stack.Screen name="BankLoans" component={BankLoansScreen} options={{ title: 'Loans' }} />
+      <Stack.Screen name="BankLoanForm" component={BankLoanForm} options={({ route }) => ({ title: route.params?.loan ? 'Edit loan' : 'New loan' })} />
+      <Stack.Screen name="BankLoanDetail" component={BankLoanDetail} options={{ title: 'Loan' }} />
       <Stack.Screen name="TripForm" component={TripForm} options={({ route }) => ({ title: route.params?.trip ? 'Edit trip' : 'New trip' })} />
       <Stack.Screen name="TripDetail" component={TripDetail} options={{ title: 'Trip' }} />
       <Stack.Screen name="FundLedger" component={FundLedger} options={{ title: 'Advance fund' }} />

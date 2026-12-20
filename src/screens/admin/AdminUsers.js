@@ -3,6 +3,7 @@ import { View, Text, Alert, Switch } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useUsers } from '../../hooks';
 import { setUserStatus, setSupervisorUsers, setInvestAccess } from '../../services/db';
+import { setLoanAccess } from '../../services/plan';
 import { Screen, Grid, Card, Chips, Badge, Button, Empty, Loader, styles as ui } from '../../components/ui';
 import { colors, USER_STATUS } from '../../theme';
 import { fmtDate } from '../../utils/format';
@@ -117,6 +118,16 @@ function UserCard({ u, allUsers }) {
             trackColor={{ true: '#5E35B1', false: '#D5DBD8' }}
             thumbColor="#fff"
           />
+        </View>
+      ) : null}
+      {u.status === 'approved' ? (
+        <View style={[ui.row, { marginTop: 8, backgroundColor: '#EEF1EF', borderRadius: 14, paddingHorizontal: 12, paddingVertical: 8 }]}>
+          <Ionicons name="business-outline" size={18} color="#3C4A43" style={{ marginRight: 8 }} />
+          <View style={{ flex: 1 }}>
+            <Text style={{ fontWeight: '700', color: colors.text }}>Loans access</Text>
+            <Text style={{ fontSize: 11, color: colors.muted }}>{u.loanAccess ? 'Sees and manages all bank loans' : 'Loans hidden for this person'}</Text>
+          </View>
+          <Switch value={!!u.loanAccess} onValueChange={(on) => setLoanAccess(u.id, on).catch((e) => Alert.alert('Could not change', e.message))} trackColor={{ true: '#3C4A43', false: '#D5DBD8' }} thumbColor="#fff" />
         </View>
       ) : null}
       {u.role === 'supervisor' && u.status === 'approved' ? <SupervisorAccess sup={u} allUsers={allUsers} /> : null}

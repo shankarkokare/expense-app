@@ -15,6 +15,8 @@ service cloud.firestore {
     function isSupervisor() { return approved() && me().role == 'supervisor'; }
     function isUser() { return approved() && me().role == 'user'; }
     // Investments (share market + gold): admin, or anyone the admin has switched on
+    // bank loans: admin, or anyone the admin has switched on
+    function loaner() { return isAdmin() || (approved() && me().get('loanAccess', false) == true); }
     function investor() { return isAdmin() || (approved() && me().get('investAccess', false) == true); }
 
     // ---- single admin marker ----
@@ -445,6 +447,21 @@ service cloud.firestore {
         allow read, delete: if tripOk();
         allow create, update: if tripOk() && request.resource.data.kind in ['expense', 'settle']
           && request.resource.data.amount is number && request.resource.data.amount > 0;
+      }
+      match /plans/{planId} {
+        function tripOk2() { return isAdmin() || (approved() && request.auth.uid in get(/databases/$(database)/documents/trips/$(tripId)).data.members); }
+        allow read, delete: if tripOk2();
+        allow create, update: if tripOk2() && request.resource.data.date is string && request.resource.data.title is string;
+      }
+    }
+
+    // ---- bank loans (gold / home / personal…) ----
+    match /bankLoans/{loanId} {
+      allow read, delete: if loaner();
+      allow create, update: if loaner() && request.resource.data.lender is string && request.resource.data.loanAmount is number;
+      match /payments/{payId} {
+        allow read, delete: if loaner();
+        allow create: if loaner() && request.resource.data.amount is number && request.resource.data.amount > 0;
       }
     }
 

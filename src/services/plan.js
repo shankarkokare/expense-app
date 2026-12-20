@@ -52,3 +52,33 @@ export const watchTripItems = (tripId, cb) => listen(itemCol(tripId), cb);
 export const saveTripItem = (tripId, id, profile, data) =>
   id ? updateDoc(doc(db, 'trips', tripId, 'items', id), { ...data, ...by(profile) }) : addDoc(itemCol(tripId), { ...data, createdBy: profile.id, createdByName: profile.name, createdAt: serverTimestamp(), ...by(profile) });
 export const deleteTripItem = (tripId, id) => deleteDoc(doc(db, 'trips', tripId, 'items', id));
+
+// trip day plans: trips/{id}/plans — only the days that have something planned
+const dayCol = (tripId) => collection(db, 'trips', tripId, 'plans');
+export const watchTripPlans = (tripId, cb) => listen(dayCol(tripId), cb);
+export const saveTripPlan = (tripId, id, profile, data) =>
+  id ? updateDoc(doc(db, 'trips', tripId, 'plans', id), { ...data, ...by(profile) }) : addDoc(dayCol(tripId), { ...data, createdBy: profile.id, createdByName: profile.name, createdAt: serverTimestamp(), ...by(profile) });
+export const deleteTripPlan = (tripId, id) => deleteDoc(doc(db, 'trips', tripId, 'plans', id));
+export const addTripGuest = (tripId, people, profile) => updateDoc(doc(db, 'trips', tripId), { people, ...by(profile) });
+
+// ---------- bank loans: bankLoans/{id} and bankLoans/{id}/payments ----------
+export const watchBankLoans = (cb) => listen(collection(db, 'bankLoans'), cb);
+export const watchBankLoan = (id, cb) => listenDoc(doc(db, 'bankLoans', id), cb);
+export const saveBankLoan = (id, profile, data) =>
+  id ? updateDoc(doc(db, 'bankLoans', id), { ...data, ...by(profile) }) : addDoc(collection(db, 'bankLoans'), { ...data, status: 'active', createdBy: profile.id, createdByName: profile.name, createdAt: serverTimestamp(), ...by(profile) });
+export const deleteBankLoan = (id) => deleteDoc(doc(db, 'bankLoans', id));
+export const watchLoanPayments = (id, cb) => listen(collection(db, 'bankLoans', id, 'payments'), cb);
+// a payment lowers the principal still pending by its principal part
+export async function addLoanPayment(loan, profile, p) {
+  await addDoc(collection(db, 'bankLoans', loan.id, 'payments'), { ...p, createdBy: profile.id, createdByName: profile.name, createdAt: serverTimestamp() });
+  const left = Math.max(0, Math.round(((Number(loan.principalPending) || 0) - (Number(p.principal) || 0)) * 100) / 100);
+  const patch = { principalPending: left, lastPaidOn: p.date, ...by(profile) };
+  if (p.kind === 'renewal' && p.nextRenewal) patch.renewalDate = p.nextRenewal;
+  if (p.kind === 'interest' && p.nextInterest) patch.interestDate = p.nextInterest;
+  return updateDoc(doc(db, 'bankLoans', loan.id), patch);
+}
+export async function deleteLoanPayment(loan, profile, p) {
+  await deleteDoc(doc(db, 'bankLoans', loan.id, 'payments', p.id));
+  return updateDoc(doc(db, 'bankLoans', loan.id), { principalPending: Math.round(((Number(loan.principalPending) || 0) + (Number(p.principal) || 0)) * 100) / 100, ...by(profile) });
+}
+export const setLoanAccess = (uid, on) => updateDoc(doc(db, 'users', uid), { loanAccess: !!on, statusUpdatedAt: serverTimestamp() });

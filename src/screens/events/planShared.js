@@ -1,19 +1,19 @@
 import React from 'react';
-import { View, Text, TouchableOpacity, TextInput } from 'react-native';
+import { View, Text, TouchableOpacity, TextInput, Switch } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../theme';
 
 export const PURPLE = '#5E35B1';
 export const ACT_TEMPLATES = [
-  { name: 'Venue / location', icon: 'location', color: '#D81B60' },
-  { name: 'Catering', icon: 'restaurant', color: '#1B7F5A' },
-  { name: 'Machines & equipment', icon: 'construct', color: '#E8710A' },
-  { name: 'Decoration', icon: 'color-palette', color: '#AB47BC' },
-  { name: 'Photography', icon: 'camera', color: '#2D6CDF' },
-  { name: 'DJ & sound', icon: 'musical-notes', color: PURPLE },
+  { compare: true, name: 'Venue / location', icon: 'location', color: '#D81B60' },
+  { compare: true, name: 'Catering', icon: 'restaurant', color: '#1B7F5A' },
+  { compare: true, name: 'Machines & equipment', icon: 'construct', color: '#E8710A' },
+  { compare: true, name: 'Decoration', icon: 'color-palette', color: '#AB47BC' },
+  { compare: true, name: 'Photography', icon: 'camera', color: '#2D6CDF' },
+  { compare: true, name: 'DJ & sound', icon: 'musical-notes', color: PURPLE },
   { name: 'Invitations', icon: 'mail', color: '#0288D1' },
-  { name: 'Transport', icon: 'car', color: '#6D4C41' },
-  { name: 'Guest stay', icon: 'bed', color: '#00897B' },
+  { compare: true, name: 'Transport', icon: 'car', color: '#6D4C41' },
+  { compare: true, name: 'Guest stay', icon: 'bed', color: '#00897B' },
   { name: 'Priest & rituals', icon: 'flower', color: '#D98A00' },
   { name: 'Clothes & jewellery', icon: 'shirt', color: '#C2185B' },
   { name: 'Return gifts', icon: 'gift', color: '#E53935' },
@@ -79,6 +79,30 @@ export function PointList({ label, color, items, onChange, placeholder }) {
           <Ionicons name="add" size={20} color="#fff" />
         </TouchableOpacity>
       </View>
+    </View>
+  );
+}
+
+// what an activity has: comparing options (with analysis), its own timeline, its own payments
+export function ActivityParts({ d, upd }) {
+  const rows = [
+    ['compare', 'git-compare-outline', 'Compare options', 'Locations / vendors, pros & cons, analysis and result'],
+    ['useTimeline', 'git-commit-outline', 'Timeline', 'Dated tasks for this activity'],
+    ['usePayments', 'cash-outline', 'Payments', 'Advances and balances to pay'],
+  ];
+  return (
+    <View style={{ backgroundColor: '#F7F5FC', borderRadius: 16, paddingHorizontal: 12, paddingVertical: 4, marginBottom: 12 }}>
+      <Text style={{ fontSize: 12, color: colors.muted, marginTop: 8 }}>This activity needs</Text>
+      {rows.map(([k, icon, label, sub]) => (
+        <View key={k} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 8 }}>
+          <Ionicons name={icon} size={18} color={PURPLE} style={{ marginRight: 10 }} />
+          <View style={{ flex: 1 }}>
+            <Text style={{ fontWeight: '700', color: colors.text }}>{label}</Text>
+            <Text style={{ fontSize: 11, color: colors.muted }}>{sub}</Text>
+          </View>
+          <Switch value={!!d[k]} onValueChange={(v) => upd({ [k]: v })} trackColor={{ true: PURPLE, false: '#D5DBD8' }} thumbColor="#fff" />
+        </View>
+      ))}
     </View>
   );
 }
