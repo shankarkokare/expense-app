@@ -428,7 +428,7 @@ service cloud.firestore {
       match /plan/{itemId} {
         function member() { return isAdmin() || (approved() && request.auth.uid in get(/databases/$(database)/documents/events/$(eventId)).data.members); }
         allow read, delete: if member();
-        allow create, update: if member() && request.resource.data.kind in ['activity', 'task', 'payment'];
+        allow create, update: if member() && request.resource.data.kind in ['activity', 'task', 'payment', 'product', 'machine', 'prodplan'];
       }
     }
 

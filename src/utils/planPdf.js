@@ -5,6 +5,7 @@ import { money, fmtDate, todayISO } from './format';
 import { balances, settleUp, sharesOf, tripSpent } from './tripSplit';
 import { overall, subScores, bestIndex, showValue } from './analysis';
 import { costTotals, cheapestIndex, valueAmount, overPeriod, costPoints, lakh } from './costs';
+import { runPlan, fmtMin, fmtQty, fmtWhen, DAYS } from './production';
 
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const CSS = `body{font-family:Helvetica,Arial,sans-serif;color:#1A1F1C;padding:26px;font-size:12px}h1{font-size:22px;margin:0}h2{font-size:14px;color:#5E35B1;border-bottom:2px solid #5E35B1;padding-bottom:4px;margin:22px 0 8px}
@@ -122,7 +123,7 @@ function ganttSvg(ev, s) {
   const L = 150;
   const W = 640;
   const X = (d) => L + ((W - L - 20) * (d - lo)) / span;
-  const general = { a: { id: '_', name: 'Other tasks & payments', color: '#7F8C8D', status: 'todo' }, start: null, end: null };
+  const general = { a: { id: '_', name: 'Other tasks & needs', color: '#7F8C8D', status: 'todo' }, start: null, end: null };
   const rows = [...acts, ...(tasks.some((x) => !x.act) || pays.some((x) => !x.act) ? [general] : [])];
   const H = 46 + rows.length * 40 + 30;
   const prog = { todo: 0, comparing: 0.45, final: 0.8, done: 1 };
@@ -152,8 +153,27 @@ function ganttSvg(ev, s) {
   });
   svg += `<line x1="${X(today)}" y1="30" x2="${X(today)}" y2="${H - 24}" stroke="#C0392B" stroke-dasharray="4 3"/><text x="${X(today) + 3}" y="${H - 12}" font-size="9" fill="#C0392B" font-weight="bold">Today</text>`;
   if (evDay != null) svg += `<line x1="${X(evDay)}" y1="30" x2="${X(evDay)}" y2="${H - 24}" stroke="#5E35B1" stroke-width="2"/><text x="${X(evDay) > W - 140 ? X(evDay) - 3 : X(evDay) + 3}" text-anchor="${X(evDay) > W - 140 ? 'end' : 'start'}" y="${H - 2}" font-size="9" fill="#5E35B1" font-weight="bold">Event day ${fmtDate(ev.startDate)}</text>`;
-  const leg = `<div class="sub" style="margin-top:4px">Bar = activity from start to "decide by" (filled part = progress) · ◆ task · ₹ payment due · grey = done / paid</div>`;
+  const leg = `<div class="sub" style="margin-top:4px">Bar = activity from start to "decide by" (filled part = progress) · ◆ task · ₹ expense needed · grey = done / purchased</div>`;
   return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;margin-top:8px">${svg}</svg>${leg}`;
+}
+
+// Production: products, machines and every plan with its calculation
+function productionHtml(plan) {
+  const products = plan.filter((p) => p.kind === 'product');
+  const machines = plan.filter((p) => p.kind === 'machine');
+  const plans = plan.filter((p) => p.kind === 'prodplan');
+  if (!products.length && !machines.length) return '';
+  const pn = (id) => (products.find((p) => p.id === id) || {}).name || '?';
+  let h = `<h2>Production</h2>`;
+  if (products.length) h += `<h3 style="font-size:12px;margin:8px 0 2px">Products</h3><table><tr><th>Product</th><th>Raw materials (yield)</th></tr>${products.map((p) => `<tr><td><b>${esc(p.name)}</b> <span class="sub">per ${esc(p.unit)}</span></td><td>${(p.raws || []).map((r) => `${esc(r.name)} ${r.yield}% → ${fmtQty(100 / (Number(r.yield) || 100))} ${esc(r.unit || '')} per ${esc(p.unit)}`).join('<br>')}</td></tr>`).join('')}</table>`;
+  if (machines.length) h += `<h3 style="font-size:12px;margin:10px 0 2px">Machines</h3><table><tr><th>Machine</th><th>Count</th><th>Capacity / cycle</th><th>Cycle time</th></tr>${machines.map((m) => `<tr><td><b>${esc(m.name)}</b></td><td>${m.count || 1}</td><td>${fmtQty(m.capacity || 0)} ${esc(m.capUnit || '')}</td><td>${(m.makes || []).map((x) => `${esc(pn(x.productId))}: ${fmtMin(x.cycleMin)}`).join('<br>')}</td></tr>`).join('')}</table>`;
+  plans.forEach((pl) => {
+    const r = runPlan(pl, products, machines);
+    h += `<h3 style="font-size:12px;margin:12px 0 2px">Plan: ${esc(pl.name)} — delivery ${fmtWhen(r.delivery)}</h3><div class="sub">Start ${fmtWhen(r.start)} · ${r.days} working days · gap ${fmtMin(pl.gapMin || 0)} · ${pl.hoursPerDay || 10} h/day${pl.weeklyOff != null ? ' · ' + DAYS[pl.weeklyOff] + ' off' : ''}</div>
+<table><tr><th>Product</th><th>Machine</th><th>Cycles</th><th>Time</th><th>Raw material</th><th>Start</th><th>Ready by</th></tr>${r.lines.map((l) => `<tr><td><b>${esc(l.product.name)}</b> ${fmtQty(l.qty)} ${esc(l.product.unit)}</td><td>${esc(l.machine.name)}${l.count > 1 ? ' ×' + l.count : ''}</td><td>${l.cycles}${l.count > 1 ? ` (${l.rounds} rounds)` : ''}</td><td>${fmtMin(l.runMin)}</td><td>${l.raws.map((x) => `${esc(x.name)} ${fmtQty(x.qty)} ${esc(x.unit)}`).join('<br>')}</td><td>${fmtWhen(l.start)}</td><td><b>${fmtWhen(l.end)}</b></td></tr>`).join('')}</table>
+<div style="margin-top:4px"><b>Total raw material:</b> ${r.raws.map((x) => `${esc(x.name)} ${fmtQty(x.qty)} ${esc(x.unit)}${x.madeHere != null ? ' (made in this plan)' : ''}`).join(' · ')}</div>${r.problems.length ? `<div style="color:#C0392B">⚠ ${r.problems.map(esc).join(' · ')}</div>` : ''}`;
+  });
+  return h;
 }
 
 // Event plan: summary, every activity with all options (pros / cons, chosen one), timeline, payments
@@ -219,11 +239,12 @@ ${a.note ? `<p>${esc(a.note)}</p>` : ''}${parts}`;
     .join('');
   const tl = [...s.tasks].sort((a, b) => (a.date || '9').localeCompare(b.date || '9'));
   return `<h1>${esc(ev.name)} — Event plan</h1><div class="sub">${ev.startDate ? fmtDate(ev.startDate) : ''}${ev.location ? ' · ' + esc(ev.location) : ''} · prepared by ${esc(by)} · ${fmtDate(t)}</div>
-<h2>Summary</h2><div class="grid"><div class="box">Budget<div class="big">${money(s.budget)}</div></div><div class="box">Spent<div class="big">${money(s.spent)}</div></div><div class="box">Booked (finalised + requirements)<div class="big">${money(s.booked)}</div></div><div class="box">Still to pay<div class="big">${money(s.toPay)}</div></div></div>
+<h2>Summary</h2><div class="grid"><div class="box">Budget<div class="big">${money(s.budget)}</div></div><div class="box">Spent<div class="big">${money(s.spent)}</div></div><div class="box">Booked (finalised + requirements)<div class="big">${money(s.booked)}</div></div><div class="box">Still needed<div class="big">${money(s.toPay)}</div></div></div>
 <p>Activities finalised or done: <b>${s.done} of ${s.acts.length}</b> · Tasks done: <b>${s.tasks.filter((x) => x.done).length} of ${s.tasks.length}</b></p>
 ${actHtml}
 <h2>Timeline</h2>${ganttSvg(ev, s)}${tl.length ? `<table><tr><th>Date</th><th>Task</th><th>Status</th></tr>${tl.map((x) => `<tr><td>${x.date ? fmtDate(x.date) : '—'}</td><td>${esc(x.title)}</td><td>${x.done ? 'Done' : x.date && x.date < t ? '<b style="color:#C0392B">Overdue</b>' : 'Pending'}</td></tr>`).join('')}</table>` : '<p class="sub">No tasks.</p>'}
-<h2>Payments</h2>${s.pays.length ? `<table><tr><th>Due</th><th>To</th><th>For</th><th>Amount</th><th>Status</th></tr>${[...s.pays].sort((a, b) => (a.date || '9').localeCompare(b.date || '9')).map((p) => `<tr><td>${p.date ? fmtDate(p.date) : '—'}</td><td>${esc(p.vendor)}</td><td>${esc(p.what || '')}</td><td>${money(p.amount)}</td><td>${p.paid ? 'Paid' : 'Due'}</td></tr>`).join('')}</table>` : '<p class="sub">No payments planned.</p>'}`;
+<h2>Expenses needed</h2>${s.pays.length || s.reqs.length ? `<table><tr><th>Item</th><th>Activity / vendor</th><th>Needed by</th><th>Estimate</th><th>Status</th></tr>${[...s.pays.map((p) => ({ t: p.what || p.vendor, sub: [p.actName, p.what ? p.vendor : null].filter(Boolean).join(' · '), d: p.date, a: p.amount, done: p.purchased || p.paid, pa: p.purchasedAmount })), ...s.reqs.map((r) => ({ t: r.name, sub: [r.actName, r.quoteFrom].filter(Boolean).join(' · '), d: null, a: Number(r.cost) || Number(r.quote) || 0, done: r.paid, pa: r.purchasedAmount }))].sort((x, y) => (x.d || '9').localeCompare(y.d || '9')).map((x) => `<tr><td><b>${esc(x.t)}</b></td><td>${esc(x.sub)}</td><td>${x.d ? fmtDate(x.d) : '—'}</td><td>${money(x.a)}</td><td>${x.done ? 'Purchased' + (x.pa ? ' ' + money(x.pa) : '') : 'Needed'}</td></tr>`).join('')}</table>` : '<p class="sub">Nothing listed.</p>'}
+${productionHtml(plan)}`;
 }
 
 export async function shareEventPlan(ev, plan, spent, by) {

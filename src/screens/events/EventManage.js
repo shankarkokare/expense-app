@@ -4,7 +4,8 @@ import { Ionicons } from '@expo/vector-icons';
 import Svg, { Circle } from 'react-native-svg';
 import { useAuth } from '../../context/AuthContext';
 import { useEvent, usePlan } from '../../hooks';
-import { addPlanItem, updatePlanItem, deletePlanItem } from '../../services/plan';
+import { addPlanItem, updatePlanItem, deletePlanItem, purchaseForEvent } from '../../services/plan';
+import Production from './Production';
 import { Screen, Input, Button, Empty, Loader } from '../../components/ui';
 import Sheet from '../../components/Sheet';
 import DateField from '../../components/DateField';
@@ -15,7 +16,7 @@ import { shareEventPlan, planSummary } from '../../utils/planPdf';
 import { PURPLE, ACT_TEMPLATES, stageOf, daysTo, whenLabel, shadow, Pill } from './planShared';
 import { REQ_COLOR, reqAmount } from './RequirementsDetail';
 
-const TABS = ['Overview', 'Activities', 'Timeline', 'Payments', 'Report'];
+const TABS = ['Overview', 'Activities', 'Production', 'Timeline', 'Expenses needed', 'Report'];
 
 // Event management: plan activities (compare options with pros & cons), a timeline of tasks, upcoming payments and a report
 export default function EventManage({ navigation, route }) {
@@ -65,7 +66,7 @@ export default function EventManage({ navigation, route }) {
     const C = 2 * Math.PI * r;
     const next = [
       ...s.tasks.filter((x) => !x.done).map((x) => ({ id: x.id, icon: 'checkbox-outline', c: '#2D6CDF', t: x.title, sub: x.date ? fmtDate(x.date) : 'No date', date: x.date || '9', go: () => setTab('Timeline') })),
-      ...s.pays.filter((x) => !x.paid).map((x) => ({ id: x.id, icon: 'cash-outline', c: '#1B7F5A', t: `Pay ${x.vendor}`, sub: `${money(x.amount)}${x.what ? ' · ' + x.what : ''}`, date: x.date || '9', go: () => setTab('Payments') })),
+      ...s.pays.filter((x) => !x.paid).map((x) => ({ id: x.id, icon: 'cash-outline', c: '#1B7F5A', t: `Buy ${x.what || x.vendor}`, sub: `${money(x.amount)}${x.what && x.vendor ? ' · ' + x.vendor : ''}`, date: x.date || '9', go: () => setTab('Expenses needed') })),
       ...s.acts.filter((a) => a.due && !['final', 'done'].includes(a.status)).map((a) => ({ id: a.id, icon: a.icon || 'list', c: a.color || PURPLE, t: `Finalise ${a.name.toLowerCase()}`, sub: `${(a.options || []).length} options · ${stageOf(a.status).label.toLowerCase()}`, date: a.due, go: () => navigation.navigate('ActivityDetail', { eventId, id: a.id }) })),
     ]
       .sort((a, b) => a.date.localeCompare(b.date))
@@ -110,7 +111,7 @@ export default function EventManage({ navigation, route }) {
             {[
               ['Spent ' + money(s.spent), '#1B7F5A'],
               ['Booked ' + money(s.booked), '#F5B700'],
-              ['Still to pay ' + money(s.toPay), '#E8710A'],
+              ['Still needed ' + money(s.toPay), '#E8710A'],
             ].map(([t, c]) => (
               <View key={t} style={{ flexDirection: 'row', alignItems: 'center', marginRight: 12, marginBottom: 2 }}>
                 <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: c, marginRight: 5 }} />
@@ -234,52 +235,22 @@ export default function EventManage({ navigation, route }) {
   };
 
   // ---------- payments ----------
-  const payments = () => {
-    const due = s.pays.filter((p) => !p.paid).sort((a, b) => (a.date || '9').localeCompare(b.date || '9'));
-    const paid = s.pays.filter((p) => p.paid);
-    const week = due.filter((p) => p.date && daysTo(p.date) <= 7).reduce((t, p) => t + (Number(p.amount) || 0), 0);
-    const card = (p) => (
-      <View key={p.id} style={[{ backgroundColor: '#fff', borderRadius: 20, padding: 14, marginBottom: 10, opacity: p.paid ? 0.6 : 1 }, shadow]}>
-        <TouchableOpacity onPress={() => setSheet({ kind: 'payment', data: { ...p, amount: String(p.amount || '') } })} activeOpacity={0.85} style={{ flexDirection: 'row', alignItems: 'center' }}>
-          <View style={{ width: 48, height: 52, borderRadius: 14, backgroundColor: (p.date && p.date < today && !p.paid ? '#C0392B' : '#1B7F5A') + '16', alignItems: 'center', justifyContent: 'center', marginRight: 12 }}>
-            <Text style={{ fontSize: 16, fontWeight: '800', color: p.date && p.date < today && !p.paid ? '#C0392B' : '#1B7F5A' }}>{p.date ? Number(p.date.slice(8)) : '—'}</Text>
-            <Text style={{ fontSize: 10, fontWeight: '700', color: colors.muted }}>{p.date ? fmtDate(p.date).split(' ')[1] : ''}</Text>
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={{ fontSize: 15, fontWeight: '800', color: colors.text }} numberOfLines={1}>
-              {p.vendor}
-            </Text>
-            <Text style={{ fontSize: 12, color: colors.muted }} numberOfLines={1}>
-              {p.what || 'Payment'}
-              {p.actName ? ' · ' + p.actName : ''}
-              {p.paid ? ' · paid' : ''}
-            </Text>
-          </View>
-          <Text style={{ fontSize: 16, fontWeight: '800', color: colors.text }}>{money(p.amount)}</Text>
-        </TouchableOpacity>
-        {!p.paid ? (
-          <View style={{ flexDirection: 'row', justifyContent: 'flex-end', marginTop: 10 }}>
-            <TouchableOpacity onPress={() => updatePlanItem(eventId, p.id, profile, { paid: true, paidOn: todayISO() }).catch((e) => Alert.alert('Error', e.message))} style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, backgroundColor: '#F0F2F1', marginRight: 8 }}>
-              <Text style={{ fontWeight: '800', fontSize: 12, color: colors.text }}>Mark paid</Text>
-            </TouchableOpacity>
-            <TouchableOpacity onPress={() => navigation.navigate('NewRequest', { eventId, amount: p.amount, note: `${p.vendor}${p.what ? ' – ' + p.what : ''}` })} style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, backgroundColor: '#1B7F5A' }}>
-              <Text style={{ fontWeight: '800', fontSize: 12, color: '#fff' }}>Pay / raise expense</Text>
-            </TouchableOpacity>
-          </View>
-        ) : null}
-      </View>
-    );
-    const reqs = s.reqs.filter((r) => reqAmount(r) > 0);
-    const setReqPaid = (r, paid) => {
-      const act = s.acts.find((x) => x.id === r.actId);
-      updatePlanItem(eventId, act.id, profile, { subs: (act.subs || []).map((sb) => (sb.id === r.subId ? { ...sb, items: (sb.items || []).map((it) => (it.id === r.id ? { ...it, paid, paidOn: paid ? todayISO() : null } : it)) } : sb)) }).catch((e) => Alert.alert('Error', e.message));
-    };
+  // ---------- expenses needed (estimates) — admin purchases them into real event expenses ----------
+  const needed = () => {
+    const isAdmin = profile.role === 'admin';
+    const rows = [
+      ...s.pays.map((p) => ({ key: 'p' + p.id, kind: 'plan', src: p, title: p.what || p.vendor || 'Item', sub: [p.actName, p.what ? p.vendor : null].filter(Boolean).join(' · '), amount: Number(p.amount) || 0, date: p.date, done: !!(p.purchased || p.paid), doneAmt: p.purchasedAmount })),
+      ...s.reqs.filter((r) => reqAmount(r) > 0).map((r) => ({ key: 'r' + r.actId + r.id, kind: 'req', src: r, title: r.name, sub: [r.actName, r.quoteFrom].filter(Boolean).join(' · '), amount: reqAmount(r), date: null, done: !!r.paid, doneAmt: r.purchasedAmount })),
+    ].sort((x, y) => x.done - y.done || (x.date || '9').localeCompare(y.date || '9'));
+    const still = rows.filter((r) => !r.done).reduce((t, r) => t + r.amount, 0);
+    const bought = rows.filter((r) => r.done).reduce((t, r) => t + (Number(r.doneAmt) || r.amount), 0);
+    const openReq = (r) => navigation.navigate('RequirementsDetail', { eventId, actId: r.actId, subId: r.subId });
     return (
       <>
         <View style={{ flexDirection: 'row', marginBottom: 12 }}>
           {[
-            ['Still to pay', money(s.toPay), colors.text],
-            ['Next 7 days', money(week), '#E8710A'],
+            ['Still needed', money(still), '#E8710A'],
+            ['Purchased', money(bought), '#1B7F5A'],
           ].map(([l, v, c], i) => (
             <View key={l} style={[{ flex: 1, backgroundColor: '#fff', borderRadius: 18, padding: 14, marginRight: i ? 0 : 10 }, shadow]}>
               <Text style={{ fontSize: 12, color: colors.muted }}>{l}</Text>
@@ -287,40 +258,64 @@ export default function EventManage({ navigation, route }) {
             </View>
           ))}
         </View>
-        {due.length || paid.length || reqs.length ? null : <Empty icon="cash-outline" text="No payments planned. Add advances and balances with their due dates." />}
-        {due.map(card)}
-        {paid.length ? <Text style={{ fontSize: 12, color: colors.muted, marginVertical: 6 }}>Paid</Text> : null}
-        {paid.map(card)}
-        {reqs.length ? (
-          <>
-            <Text style={{ fontSize: 14, fontWeight: '800', color: colors.text, marginTop: 10, marginBottom: 8 }}>From requirements</Text>
-            <View style={[{ backgroundColor: '#fff', borderRadius: 20, paddingHorizontal: 14 }, shadow]}>
-              {reqs
-                .sort((x, y) => x.paid - y.paid)
-                .map((r, i) => (
-                  <TouchableOpacity key={r.actId + r.id} onPress={() => navigation.navigate('RequirementsDetail', { eventId, actId: r.actId, subId: r.subId })} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 11, borderTopWidth: i ? 1 : 0, borderTopColor: '#EEF1EF', opacity: r.paid ? 0.55 : 1 }}>
-                    <View style={{ width: 34, height: 34, borderRadius: 11, backgroundColor: REQ_COLOR + '18', alignItems: 'center', justifyContent: 'center', marginRight: 10 }}>
-                      <Ionicons name="cube-outline" size={16} color={REQ_COLOR} />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={{ fontWeight: '800', color: colors.text }} numberOfLines={1}>
-                        {r.name}
-                      </Text>
-                      <Text style={{ fontSize: 11, color: colors.muted }} numberOfLines={1}>
-                        {r.actName} · {r.cost ? 'cost' : 'tentative'}
-                      </Text>
-                    </View>
-                    <Text style={{ fontWeight: '800', color: colors.text, marginRight: 8 }}>{money(reqAmount(r))}</Text>
-                    <TouchableOpacity onPress={() => setReqPaid(r, !r.paid)} style={{ backgroundColor: r.paid ? '#E9F7EF' : '#F0F2F1', borderRadius: 9, paddingHorizontal: 8, paddingVertical: 4 }}>
-                      <Text style={{ fontSize: 11, fontWeight: '800', color: r.paid ? '#1B7F5A' : colors.text }}>{r.paid ? 'Paid ✓' : 'Mark paid'}</Text>
-                    </TouchableOpacity>
+        {rows.length ? null : <Empty icon="cart-outline" text="Nothing listed yet. Add what you expect to buy, with an estimate. Requirements from activities show here too." />}
+        {rows.map((r) => (
+          <View key={r.key} style={[{ backgroundColor: '#fff', borderRadius: 20, padding: 14, marginBottom: 10, opacity: r.done ? 0.65 : 1 }, shadow]}>
+            <TouchableOpacity onPress={() => (r.kind === 'plan' ? setSheet({ kind: 'payment', data: { ...r.src, amount: String(r.src.amount || '') } }) : openReq(r.src))} activeOpacity={0.85} style={{ flexDirection: 'row', alignItems: 'center' }}>
+              <View style={{ width: 42, height: 42, borderRadius: 14, backgroundColor: (r.done ? '#1B7F5A' : '#E8710A') + '18', alignItems: 'center', justifyContent: 'center', marginRight: 12 }}>
+                <Ionicons name={r.done ? 'checkmark' : r.kind === 'req' ? 'cube-outline' : 'cart-outline'} size={19} color={r.done ? '#1B7F5A' : '#E8710A'} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 15, fontWeight: '800', color: colors.text }} numberOfLines={1}>
+                  {r.title}
+                </Text>
+                <Text style={{ fontSize: 11, color: r.date && r.date < todayISO() && !r.done ? '#C0392B' : colors.muted }} numberOfLines={1}>
+                  {[r.sub, r.date ? 'needed by ' + fmtDate(r.date) : null].filter(Boolean).join(' · ') || 'Estimate'}
+                </Text>
+              </View>
+              <View style={{ alignItems: 'flex-end' }}>
+                <Text style={{ fontSize: 15, fontWeight: '800', color: colors.text }}>{money(r.done && r.doneAmt ? r.doneAmt : r.amount)}</Text>
+                <Text style={{ fontSize: 10, color: r.done ? '#1B7F5A' : '#E8710A' }}>{r.done ? 'purchased · paid' : 'estimate'}</Text>
+              </View>
+            </TouchableOpacity>
+            {!r.done ? (
+              <View style={{ flexDirection: 'row', justifyContent: 'flex-end', marginTop: 10 }}>
+                {isAdmin ? (
+                  <TouchableOpacity onPress={() => setSheet({ kind: 'purchase', data: { row: r, amount: String(r.amount || ''), paidTo: r.kind === 'plan' ? r.src.vendor || '' : r.src.quoteFrom || '', date: todayISO(), mode: 'UPI', ref: '', note: '' } })} style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#1B7F5A', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 8 }}>
+                    <Ionicons name="cart-outline" size={14} color="#fff" />
+                    <Text style={{ fontWeight: '800', fontSize: 12, color: '#fff', marginLeft: 6 }}>Purchase</Text>
                   </TouchableOpacity>
-                ))}
-            </View>
-          </>
-        ) : null}
+                ) : (
+                  <TouchableOpacity onPress={() => navigation.navigate('NewRequest', { eventId, amount: r.amount, note: r.title })} style={{ backgroundColor: '#1B7F5A', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8 }}>
+                    <Text style={{ fontWeight: '800', fontSize: 12, color: '#fff' }}>Raise expense</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+            ) : null}
+          </View>
+        ))}
       </>
     );
+  };
+  const doPurchase = async () => {
+    const { row, amount, paidTo, date, mode, ref, note } = sheet.data;
+    if (!(Number(amount) > 0)) return Alert.alert('Amount', 'Enter the amount paid.');
+    setBusy(true);
+    try {
+      const expenseId = await purchaseForEvent(profile, ev, { title: row.title, amount: Number(amount), paidTo: paidTo.trim(), date, mode, ref: ref.trim(), note: note.trim(), estimate: row.amount });
+      const mark = { purchased: true, paid: true, paidOn: date, purchasedAmount: Number(amount), expenseId };
+      if (row.kind === 'plan') await updatePlanItem(eventId, row.src.id, profile, mark);
+      else {
+        const act = s.acts.find((x) => x.id === row.src.actId);
+        await updatePlanItem(eventId, act.id, profile, { subs: (act.subs || []).map((sb) => (sb.id === row.src.subId ? { ...sb, items: (sb.items || []).map((it) => (it.id === row.src.id ? { ...it, ...mark } : it)) } : sb)) });
+      }
+      setSheet(null);
+      Alert.alert('Purchased', `${row.title} is recorded as a paid expense of ${ev.name}.`);
+    } catch (e) {
+      Alert.alert('Could not record', e.message);
+    } finally {
+      setBusy(false);
+    }
   };
 
   // ---------- report ----------
@@ -372,13 +367,13 @@ export default function EventManage({ navigation, route }) {
     </>
   );
 
-  const fabFor = { Activities: ['Activity', () => setSheet({ kind: 'activity', data: { name: '', icon: 'list', color: PURPLE } })], Timeline: ['Task', () => setSheet({ kind: 'task', data: { title: '', date: '' } })], Payments: ['Payment', () => setSheet({ kind: 'payment', data: { vendor: '', what: '', amount: '', date: '' } })] }[tab];
+  const fabFor = { Activities: ['Activity', () => setSheet({ kind: 'activity', data: { name: '', icon: 'list', color: PURPLE } })], Timeline: ['Task', () => setSheet({ kind: 'task', data: { title: '', date: '' } })], 'Expenses needed': ['Needed', () => setSheet({ kind: 'payment', data: { vendor: '', what: '', amount: '', date: '' } })] }[tab];
 
   return (
     <View style={{ flex: 1 }}>
       <Screen>
         {tabsBar}
-        {tab === 'Overview' ? overview() : tab === 'Activities' ? activities() : tab === 'Timeline' ? timeline() : tab === 'Payments' ? payments() : report()}
+        {tab === 'Overview' ? overview() : tab === 'Activities' ? activities() : tab === 'Timeline' ? timeline() : tab === 'Expenses needed' ? needed() : tab === 'Production' ? <Production eventId={eventId} plan={plan} profile={profile} navigation={navigation} /> : report()}
         <View style={{ height: 80 }} />
       </Screen>
       {fabFor ? (
@@ -425,36 +420,57 @@ export default function EventManage({ navigation, route }) {
         <DateField label="Date" value={d.date || ''} onChange={(v) => upd({ date: v })} optional />
       </Sheet>
 
-      {/* payment */}
+      {/* expense needed (estimate) */}
       <Sheet
         visible={sheet?.kind === 'payment'}
         onClose={() => setSheet(null)}
-        title={d.id ? 'Payment' : 'New payment'}
+        title={d.id ? 'Expense needed' : 'New expense needed'}
         footer={
           <View style={{ flexDirection: 'row' }}>
             {d.id ? <Button title="Delete" variant="danger" onPress={() => save(() => deletePlanItem(eventId, d.id))} style={{ flex: 1, marginRight: 8 }} /> : null}
             <Button
               title="Save"
               loading={busy}
-              disabled={!(d.vendor || '').trim() || !(Number(d.amount) > 0)}
+              disabled={!(d.what || '').trim() || !(Number(d.amount) > 0)}
               onPress={() => {
-                const data = { vendor: d.vendor.trim(), what: (d.what || '').trim(), amount: Number(d.amount), date: d.date || null };
-                save(() => (d.id ? updatePlanItem(eventId, d.id, profile, { ...data, paid: !!d.paid }) : addPlanItem(eventId, profile, { kind: 'payment', ...data, paid: false })));
+                const data = { what: d.what.trim(), vendor: (d.vendor || '').trim(), amount: Number(d.amount), date: d.date || null };
+                save(() => (d.id ? updatePlanItem(eventId, d.id, profile, data) : addPlanItem(eventId, profile, { kind: 'payment', ...data, paid: false })));
               }}
-              style={{ flex: 1 }}
+              style={{ flex: 2 }}
             />
           </View>
         }
       >
-        <Input label="Pay to" value={d.vendor} onChangeText={(v) => upd({ vendor: v })} placeholder="e.g. Shree Caterers" />
-        <Input label="For" value={d.what} onChangeText={(v) => upd({ what: v })} placeholder="e.g. Advance · Catering" />
-        <Input label="Amount (₹)" value={d.amount} onChangeText={(v) => upd({ amount: v })} keyboardType="decimal-pad" />
-        <DateField label="Due date" value={d.date || ''} onChange={(v) => upd({ date: v })} optional />
-        {d.id ? (
-          <TouchableOpacity onPress={() => upd({ paid: !d.paid })} style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
-            <Ionicons name={d.paid ? 'checkbox' : 'square-outline'} size={22} color="#1B7F5A" />
-            <Text style={{ marginLeft: 8, color: colors.text }}>Paid</Text>
-          </TouchableOpacity>
+        <Input label="What is needed" value={d.what} onChangeText={(v) => upd({ what: v })} placeholder="e.g. Generator 25 kVA" />
+        <Input label="Estimated amount (₹)" value={d.amount} onChangeText={(v) => upd({ amount: v })} keyboardType="decimal-pad" />
+        <DateField label="Needed by" value={d.date || ''} onChange={(v) => upd({ date: v })} optional />
+        <Input label="Vendor (optional)" value={d.vendor} onChangeText={(v) => upd({ vendor: v })} placeholder="e.g. Shree Power" />
+      </Sheet>
+
+      {/* purchase: admin records it as a paid event expense */}
+      <Sheet
+        visible={sheet?.kind === 'purchase'}
+        onClose={() => setSheet(null)}
+        title={sheet?.kind === 'purchase' ? `Purchase: ${d.row.title}` : ''}
+        footer={<Button title="Record purchase" icon="cart-outline" loading={busy} onPress={doPurchase} />}
+      >
+        {sheet?.kind === 'purchase' ? (
+          <>
+            <Text style={{ fontSize: 12, color: colors.muted, marginBottom: 10 }}>Saved as a paid expense in {ev.name}. Estimate was {money(d.row.amount)}.</Text>
+            <Input label="Amount paid (₹)" value={d.amount} onChangeText={(v) => upd({ amount: v })} keyboardType="decimal-pad" />
+            <Input label="Paid to" value={d.paidTo} onChangeText={(v) => upd({ paidTo: v })} placeholder="Vendor name" />
+            <DateField label="Date" value={d.date} onChange={(v) => upd({ date: v })} />
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginBottom: 10 }}>
+              {['UPI', 'Cash', 'Card', 'Bank transfer', 'Cheque'].map((m) => (
+                <TouchableOpacity key={m} onPress={() => upd({ mode: m })} style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, marginRight: 6, marginBottom: 6, backgroundColor: d.mode === m ? '#1B7F5A' : '#F0F2F1' }}>
+                  <Text style={{ fontWeight: '700', color: d.mode === m ? '#fff' : colors.text }}>{m}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+            <Input label="UTR / reference (optional)" value={d.ref} onChangeText={(v) => upd({ ref: v })} />
+            <Input label="Note (optional)" value={d.note} onChangeText={(v) => upd({ note: v })} />
+            <Text style={{ fontSize: 11, color: colors.muted }}>Add the bill photo afterwards from the expense in the event's list.</Text>
+          </>
         ) : null}
       </Sheet>
     </View>

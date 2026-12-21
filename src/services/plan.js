@@ -1,5 +1,6 @@
 import { collection, doc, addDoc, setDoc, updateDoc, deleteDoc, onSnapshot, query, where, serverTimestamp } from 'firebase/firestore';
 import { db } from '../firebase';
+import { createAdminExpense } from './db';
 
 const rows = (snap) => snap.docs.map((d) => ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }) }));
 const listen = (q, cb) =>
@@ -82,3 +83,22 @@ export async function deleteLoanPayment(loan, profile, p) {
   return updateDoc(doc(db, 'bankLoans', loan.id), { principalPending: Math.round(((Number(loan.principalPending) || 0) + (Number(p.principal) || 0)) * 100) / 100, ...by(profile) });
 }
 export const setLoanAccess = (uid, on) => updateDoc(doc(db, 'users', uid), { loanAccess: !!on, statusUpdatedAt: serverTimestamp() });
+
+// ---------- admin purchase: an estimated need becomes a paid expense of the event ----------
+export async function purchaseForEvent(admin, ev, p) {
+  const ref = await createAdminExpense(
+    admin,
+    {
+      title: p.title,
+      description: [p.note, p.ref ? `UTR / ref ${p.ref}` : null, p.estimate ? `Estimate was ₹${p.estimate}` : null].filter(Boolean).join(' · '),
+      category: 'event',
+      event: ev,
+      items: [],
+      amount: Number(p.amount),
+      expenseDate: p.date,
+      vendor: p.paidTo ? { id: null, name: p.paidTo } : null,
+    },
+    { how: 'paid', paymentMode: p.mode }
+  );
+  return ref.id;
+}
