@@ -5,7 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useMoneyEntries, useMasterItems } from '../../hooks';
 import { addMoneyEntry, updateMoneyEntry, deleteMoneyEntry, addMasterItem } from '../../services/db';
 import Select from '../../components/Select';
-import SharePortfolio from '../../components/SharePortfolio';
+import ShareDashboard, { DARK } from '../../components/ShareDashboard';
 import PdfButton from '../../components/PdfButton';
 import { shareDoc } from '../../utils/moneyPdf';
 import { cachedPrices } from '../../utils/sharePrice';
@@ -89,7 +89,7 @@ export default function MoneyBook({ book, profile }) {
   };
 
   const set = (k) => (v) => setF((s) => ({ ...s, [k]: v }));
-  const scoped = entries.filter((e) => (who === 'all' || e.createdBy === who) && (!isShare || holderFilter === 'all' || (e.holderId || '__none') === holderFilter));
+  const scoped = entries.filter((e) => (isShare || who === 'all' || e.createdBy === who) && (!isShare || holderFilter === 'all' || (e.holderId || '__none') === holderFilter));
   const s = bookSummary(scoped, todayISO().slice(0, 7));
   const dirLabel = (k) => meta.directions.find((d) => d.key === k)?.label || k;
   const list = sortEntries(scoped.filter((e) => dirFilter === 'all' || e.direction === dirFilter));
@@ -152,25 +152,7 @@ export default function MoneyBook({ book, profile }) {
           { label: 'Received back', value: money(s.in), color: colors.info, sub: `Net given ${money(s.net)}` },
         ];
 
-  return (
-    <View>
-      {creators.length > 1 ? (
-        <Chips options={[{ key: 'all', label: 'Everyone' }, ...creators.map(([id, name]) => ({ key: id, label: name, icon: 'person-outline' }))]} value={who} onChange={setWho} />
-      ) : null}
-
-      {/* share market: family portfolio first, then invested / withdrawn / profit */}
-      {isShare ? <SharePortfolio entries={scoped} shares={shares} /> : null}
-      {isShare && holders.length ? (
-        <Chips
-          options={[{ key: 'all', label: 'All holders' }, ...holders.map((h) => ({ key: h.id, label: h.name, icon: 'person-circle-outline' })), ...(entries.some((e) => !e.holderId) ? [{ key: '__none', label: 'No holder' }] : [])]}
-          value={holderFilter}
-          onChange={setHolderFilter}
-        />
-      ) : null}
-      <Grid items={tiles} keyExtractor={(t) => t.label} renderItem={(t) => <Tile {...t} />} />
-      {isShare && scoped.length ? <PdfButton build={async () => shareDoc(scoped, shares, await cachedPrices())} preparedBy={profile.name} /> : null}
-
-      {adding ? (
+  const formBlock = adding ? (
         <Card style={{ padding: 16 }}>
           <Title style={{ marginTop: 0 }}>New {meta.title} entry</Title>
           <Label>Type</Label>
@@ -265,8 +247,50 @@ export default function MoneyBook({ book, profile }) {
           </View>
         </Card>
       ) : (
-        <Button title={book === 'share' ? 'Add Share Market Entry' : 'Add Money Given to Pratima'} icon="add" onPress={() => setAdding(true)} style={{ marginBottom: 14 }} />
-      )}
+        isShare ? (
+        <TouchableOpacity onPress={() => setAdding(true)} activeOpacity={0.85} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: DARK.purple, borderRadius: 26, paddingVertical: 14, marginTop: 6, marginBottom: 14, shadowColor: DARK.purple, shadowOpacity: 0.55, shadowRadius: 14, elevation: 6 }}>
+          <Ionicons name="add" size={20} color="#fff" />
+          <Text style={{ color: '#fff', fontWeight: '800', fontSize: 15, marginLeft: 6 }}>Buy / Sell / Add entry</Text>
+        </TouchableOpacity>
+      ) : (
+        <Button title="Add Money Given to Pratima" icon="add" onPress={() => setAdding(true)} style={{ marginBottom: 14 }} />
+      )
+      );
+
+  if (isShare)
+    return (
+      <ShareDashboard
+        entries={entries}
+        shares={shares}
+        holders={holders}
+        holder={holderFilter}
+        setHolder={setHolderFilter}
+        onEdit={edit}
+        onDelete={remove}
+        canDelete={(e) => canChange || e.createdBy === profile.id}
+        footer={scoped.length ? <View style={{ marginTop: 12 }}><PdfButton build={async () => shareDoc(scoped, shares, await cachedPrices())} preparedBy={profile.name} /></View> : null}
+      >
+        {formBlock}
+      </ShareDashboard>
+    );
+
+  return (
+    <View>
+      {creators.length > 1 ? (
+        <Chips options={[{ key: 'all', label: 'Everyone' }, ...creators.map(([id, name]) => ({ key: id, label: name, icon: 'person-outline' }))]} value={who} onChange={setWho} />
+      ) : null}
+
+      {isShare && holders.length ? (
+        <Chips
+          options={[{ key: 'all', label: 'All holders' }, ...holders.map((h) => ({ key: h.id, label: h.name, icon: 'person-circle-outline' })), ...(entries.some((e) => !e.holderId) ? [{ key: '__none', label: 'No holder' }] : [])]}
+          value={holderFilter}
+          onChange={setHolderFilter}
+        />
+      ) : null}
+      <Grid items={tiles} keyExtractor={(t) => t.label} renderItem={(t) => <Tile {...t} />} />
+      {isShare && scoped.length ? <PdfButton build={async () => shareDoc(scoped, shares, await cachedPrices())} preparedBy={profile.name} /> : null}
+
+      {formBlock}
 
       <Title>Entries ({list.length})</Title>
       <Chips options={[{ key: 'all', label: 'All' }, ...meta.directions]} value={dirFilter} onChange={setDirFilter} />

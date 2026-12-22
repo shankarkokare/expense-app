@@ -23,11 +23,11 @@ export function useLayout() {
 }
 
 // footer: stays fixed at the bottom (e.g. total + submit button)
-export function Screen({ children, edges = ['bottom'], narrow = false, footer }) {
+export function Screen({ children, edges = ['bottom'], narrow = false, footer, bg }) {
   const { isTablet } = useLayout();
   const width = [isTablet && { paddingHorizontal: 28 }, { maxWidth: narrow ? 560 : 1200, width: '100%', alignSelf: 'center' }];
   return (
-    <SafeAreaView style={styles.screen} edges={edges}>
+    <SafeAreaView style={[styles.screen, bg ? { backgroundColor: bg } : null]} edges={edges}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled">
           <View style={[styles.inner, ...width]}>{children}</View>

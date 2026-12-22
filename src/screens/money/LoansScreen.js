@@ -9,6 +9,7 @@ import { cachedPrices } from '../../utils/sharePrice';
 import { useLayout } from '../../components/ui';
 import { Screen, Grid, Card, Chips, Button, Title, Input, Empty, Loader, styles as ui } from '../../components/ui';
 import MoneyBook from './MoneyBook';
+import { DARK } from '../../components/ShareDashboard';
 import PersonalExpense from './PersonalExpense';
 import ReceivedFunds from './ReceivedFunds';
 import GoldBook from './GoldBook';
@@ -58,9 +59,17 @@ export function InvestmentsScreen(props) {
 export function MoneySection({ navigation, route }) {
   const { profile } = useAuth();
   const section = route.params.section;
-  React.useEffect(() => navigation.setOptions({ title: sectionLabel(section) }), [section]);
+  const dark = section === 'share' && canInvest(profile);
+  React.useEffect(
+    () =>
+      navigation.setOptions({
+        title: sectionLabel(section),
+        ...(dark ? { headerStyle: { backgroundColor: DARK.bg }, headerTintColor: '#fff', headerTitleStyle: { color: '#fff', fontWeight: '800' }, headerShadowVisible: false } : {}),
+      }),
+    [section, dark]
+  );
   return (
-    <Screen>
+    <Screen bg={dark ? DARK.bg : undefined}>
       {section === 'lent' || section === 'borrowed' ? (
         <LendBorrow key={section} type={section} navigation={navigation} profile={profile} />
       ) : (section === 'gold' || section === 'share') && !canInvest(profile) ? (
