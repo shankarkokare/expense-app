@@ -1,5 +1,6 @@
 import React from 'react';
-import { View, Text } from 'react-native';
+import { View } from 'react-native';
+import { Text } from '../i18n/Text';
 import { Ionicons } from '@expo/vector-icons';
 import { Card, Badge, styles as ui } from './ui';
 import { colors, LOAN_COLORS, LOAN_PARTIES } from '../theme';

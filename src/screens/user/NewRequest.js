@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { View, Text, Alert, TouchableOpacity, BackHandler, PanResponder } from 'react-native';
+import { View, Alert, TouchableOpacity, BackHandler, PanResponder } from 'react-native';
+import { Text } from '../../i18n/Text';
 import { StepCircles } from '../../components/SlideButton';
 import StepArrow from '../../components/StepArrow';
 import { Ionicons } from '@expo/vector-icons';

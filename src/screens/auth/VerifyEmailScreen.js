@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { View, Text, Alert, TextInput, TouchableOpacity } from 'react-native';
+import { View, Alert, TouchableOpacity } from 'react-native';
+import { Text, TextInput } from '../../i18n/Text';
 import { Ionicons } from '@expo/vector-icons';
 import { sendEmailVerification } from 'firebase/auth';
 import { auth } from '../../firebase';

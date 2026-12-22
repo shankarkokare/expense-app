@@ -1,5 +1,5 @@
 import React from 'react';
-import { Text } from 'react-native';
+import { Text } from '../../i18n/Text';
 import { useAuth } from '../../context/AuthContext';
 import { APP_BUILD } from '../../version';
 import { Screen } from '../../components/ui';

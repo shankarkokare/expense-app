@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { View, Text, TouchableOpacity, Alert, ScrollView, Share } from 'react-native';
+import { View, TouchableOpacity, Alert, ScrollView, Share } from 'react-native';
+import { Text } from '../../i18n/Text';
 import { Ionicons } from '@expo/vector-icons';
 import Svg, { Circle } from 'react-native-svg';
 import { useAuth } from '../../context/AuthContext';

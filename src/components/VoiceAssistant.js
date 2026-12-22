@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Modal, View, Text, TextInput, TouchableOpacity, ScrollView } from 'react-native';
+import { Modal, View, TouchableOpacity, ScrollView } from 'react-native';
+import { Text, TextInput } from '../i18n/Text';
 import { Ionicons } from '@expo/vector-icons';
 import { useSpeechRecognitionEvent } from 'expo-speech-recognition';
 import { useExpenses, useBankTxns, useSettlements, useFundTxns, useUsers, useVendors, useReminders } from '../hooks';

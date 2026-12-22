@@ -1,3 +1,4 @@
+import { translateHtml } from '../i18n';
 import { eventPlanHtml, PLAN_CSS } from './planPdf';
 // Event report as a PDF: every expense with its items, and the totals
 import * as Print from 'expo-print';
@@ -104,7 +105,7 @@ export function eventReportHtml(ev, expenses, { preparedBy, plan, spent } = {}) 
 }
 
 export async function shareEventReport(ev, expenses, opts) {
-  const { uri } = await Print.printToFileAsync({ html: eventReportHtml(ev, expenses, opts) });
+  const { uri } = await Print.printToFileAsync({ html: translateHtml(eventReportHtml(ev, expenses, opts)) });
   const safe = String(ev.name || 'Event').replace(/[^A-Za-z0-9 _-]/g, '').trim().replace(/\s+/g, '_') || 'Event';
   let target = uri;
   try {
@@ -149,7 +150,7 @@ export function vendorStatementHtml(ev, vendorName, list, { preparedBy } = {}) {
   </body></html>`;
 }
 export async function shareVendorStatement(ev, vendorName, list, opts = {}) {
-  const { uri } = await Print.printToFileAsync({ html: vendorStatementHtml(ev, vendorName, list, opts) });
+  const { uri } = await Print.printToFileAsync({ html: translateHtml(vendorStatementHtml(ev, vendorName, list, opts)) });
   const safe = `${ev.name}_${vendorName}`.replace(/[^A-Za-z0-9 _-]/g, '').trim().replace(/\s+/g, '_') || 'Statement';
   let target = uri;
   try {

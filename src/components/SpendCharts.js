@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { View, Text } from 'react-native';
+import { View } from 'react-native';
+import { Text } from '../i18n/Text';
 import { Ionicons } from '@expo/vector-icons';
 import Svg, { Path, Circle, Rect, Line, Text as SvgText } from 'react-native-svg';
 import { Card, Chips, Title, useLayout, styles as ui } from './ui';

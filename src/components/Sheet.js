@@ -1,5 +1,6 @@
 import React from 'react';
-import { View, Text, Modal, Pressable, KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
+import { View, Modal, Pressable, KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
+import { Text } from '../i18n/Text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from '../theme';
 

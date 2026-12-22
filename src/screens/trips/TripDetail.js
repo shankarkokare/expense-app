@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, TouchableOpacity, Alert, Share, TextInput, ScrollView } from 'react-native';
+import { View, TouchableOpacity, Alert, Share, ScrollView } from 'react-native';
+import { Text, TextInput } from '../../i18n/Text';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../context/AuthContext';
 import { useTrip, useTripItems, useTripPlans } from '../../hooks';

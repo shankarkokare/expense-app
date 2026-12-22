@@ -1,3 +1,4 @@
+import { translateHtml } from '../i18n';
 // Purchase order as a PDF, shared to WhatsApp (or any app) from the phone.
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
@@ -60,7 +61,7 @@ export function poHtml(e, vendor, businessName = 'My Family Manager') {
 
 // Creates "PO-XXXXXX.pdf" and opens the share sheet (pick WhatsApp → vendor chat)
 export async function sharePoPdf(e, vendor, businessName) {
-  const { uri } = await Print.printToFileAsync({ html: poHtml(e, vendor, businessName) });
+  const { uri } = await Print.printToFileAsync({ html: translateHtml(poHtml(e, vendor, businessName)) });
   let target = uri;
   try {
     target = `${FileSystem.cacheDirectory}${orderCodeOf(e)}.pdf`;

@@ -1,5 +1,6 @@
 import React, { useLayoutEffect } from 'react';
-import { View, Text } from 'react-native';
+import { View } from 'react-native';
+import { Text } from '../../i18n/Text';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../context/AuthContext';
 import { useFarms, useCrops, useExpenses } from '../../hooks';

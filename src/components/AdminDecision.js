@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, Alert } from 'react-native';
+import { View, Alert } from 'react-native';
+import { Text } from '../i18n/Text';
 import { useUsers, useExpenses, useFundTxns, useVendor } from '../hooks';
 import PayButtons from './PayButtons';
 import { FundSourceSelect } from './FundSource';

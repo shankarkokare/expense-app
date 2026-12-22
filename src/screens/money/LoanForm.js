@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Text, Alert } from 'react-native';
+import { Alert } from 'react-native';
+import { Text } from '../../i18n/Text';
 import { useAuth } from '../../context/AuthContext';
 import { createLoan, updateLoan } from '../../services/db';
 import { Screen, Card, Input, Button, Chips, Label } from '../../components/ui';

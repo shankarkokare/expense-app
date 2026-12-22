@@ -1,5 +1,6 @@
 import React from 'react';
-import { View, Text, ScrollView } from 'react-native';
+import { View, ScrollView } from 'react-native';
+import { Text } from '../../i18n/Text';
 import { usePlan } from '../../hooks';
 import { Screen, Empty, Loader } from '../../components/ui';
 import { colors } from '../../theme';

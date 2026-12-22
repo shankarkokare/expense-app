@@ -1,7 +1,8 @@
 // Share market landing (design A2, dark): one holder switch at the top drives everything below,
 // live value with a price-history chart, Invested / Profit / Today, holdings with small charts, activity.
 import React, { useEffect, useMemo, useState } from 'react';
-import { View, Text, TouchableOpacity, ActivityIndicator } from 'react-native';
+import { View, TouchableOpacity, ActivityIndicator } from 'react-native';
+import { Text } from '../i18n/Text';
 import Svg, { Defs, LinearGradient, Stop, Path, Polyline, Circle } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Text, View, Alert } from 'react-native';
+import { View, Alert } from 'react-native';
+import { Text } from '../i18n/Text';
 import { useEvents } from '../hooks';
 import { changeExpenseCategory, isDuplicateError } from '../services/db';
 import ExpenseTypeFields, { useTypeLists, typeFieldsError, clearTypeFields } from './ExpenseTypeFields';

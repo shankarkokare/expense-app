@@ -1,5 +1,6 @@
 import React from 'react';
-import { View, Text, TouchableOpacity, TextInput } from 'react-native';
+import { View, TouchableOpacity } from 'react-native';
+import { Text, TextInput } from '../i18n/Text';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme';
 import { blankLine, lineAmount } from '../utils/lineItems';

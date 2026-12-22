@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { View, Text, Alert } from 'react-native';
+import { View, Alert } from 'react-native';
+import { Text } from '../../i18n/Text';
 import { useAuth } from '../../context/AuthContext';
 import { useUsers } from '../../hooks';
 import { createEvent, updateEvent } from '../../services/db';

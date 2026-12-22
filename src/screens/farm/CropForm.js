@@ -1,5 +1,6 @@
 import React, { useEffect, useLayoutEffect, useState } from 'react';
-import { View, Text, Alert } from 'react-native';
+import { View, Alert } from 'react-native';
+import { Text } from '../../i18n/Text';
 import { useAuth } from '../../context/AuthContext';
 import { useFarms, useCrops, useExpenses } from '../../hooks';
 import { cropShare } from '../../utils/lineItems';

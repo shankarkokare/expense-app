@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, Alert } from 'react-native';
+import { View, Alert } from 'react-native';
+import { Text } from '../../i18n/Text';
 import { useAuth } from '../../context/AuthContext';
 import { useBankTxn, useVendors, useEvents } from '../../hooks';
 import { approveBankTxn, rejectBankTxn, updateBankTxn, deleteBankTxn, isDuplicateError } from '../../services/db';

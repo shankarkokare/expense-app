@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Alert, Text, View, TouchableOpacity, Switch } from 'react-native';
+import { Alert, View, TouchableOpacity, Switch } from 'react-native';
+import { Text } from '../../i18n/Text';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../theme';
 import { lockSettings, setMpin, clearMpin, setBiometric, biometricKind, askBiometric } from '../../services/appLock';
@@ -7,7 +8,8 @@ import { EmailAuthProvider, reauthenticateWithCredential, updatePassword } from 
 import { auth } from '../../firebase';
 import { APP_BUILD, APP_BUILD_NOTE } from '../../version';
 import { useAuth } from '../../context/AuthContext';
-import { updateMyProfile } from '../../services/db';
+import { updateMyProfile, setMyLanguage } from '../../services/db';
+import { LANGS, getLang, setLang } from '../../i18n';
 import { Screen, Card, Input, Button, Field } from '../../components/ui';
 import VoiceSettings from '../../components/VoiceSettings';
 
@@ -147,6 +149,29 @@ export default function ProfileScreen() {
           <Button title="Save" onPress={save} loading={busy} />
         </Card>
       ) : null}
+
+      <Group title="LANGUAGE">
+        <View style={{ flexDirection: 'row', paddingVertical: 10 }}>
+          {LANGS.map((l) => {
+            const on = (profile.language || getLang()) === l.key;
+            return (
+              <TouchableOpacity
+                key={l.key}
+                activeOpacity={0.85}
+                onPress={() => {
+                  if (on) return;
+                  setLang(l.key);
+                  setMyLanguage(profile.id, l.key).catch((e) => Alert.alert('Could not save', e.message));
+                }}
+                style={{ flex: 1, marginRight: l.key === 'en' ? 8 : 0, borderRadius: 14, paddingVertical: 12, alignItems: 'center', backgroundColor: on ? colors.primary : '#F1F5F2', borderWidth: on ? 0 : 1, borderColor: '#E3E7E4' }}
+              >
+                <Text style={{ color: on ? '#fff' : colors.text, fontWeight: '800', fontSize: 16 }}>{l.key === 'en' ? 'English' : 'मराठी'}</Text>
+                <Text style={{ color: on ? 'rgba(255,255,255,0.85)' : colors.muted, fontSize: 11 }}>{l.key === 'en' ? 'App and reports in English' : 'ॲप आणि अहवाल मराठीत'}</Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+      </Group>
 
       <Group title="SECURITY">
         <Row icon="lock-closed" color="#5E35B1" title="MPIN" value={lock.hasMpin ? 'On' : 'Off'} expanded={open === 'MPIN'} onPress={() => toggle('MPIN')} />

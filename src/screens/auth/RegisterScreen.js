@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Text, Alert } from 'react-native';
+import { Alert } from 'react-native';
+import { Text } from '../../i18n/Text';
 import { createUserWithEmailAndPassword, deleteUser } from 'firebase/auth';
 import { auth } from '../../firebase';
 import { createUserProfile } from '../../services/db';

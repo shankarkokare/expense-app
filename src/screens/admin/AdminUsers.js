@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { View, Text, Alert, Switch } from 'react-native';
+import { View, Alert, Switch } from 'react-native';
+import { Text } from '../../i18n/Text';
 import { Ionicons } from '@expo/vector-icons';
 import { useUsers } from '../../hooks';
 import { setUserStatus, setSupervisorUsers, setInvestAccess } from '../../services/db';

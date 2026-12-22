@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, Switch, Alert } from 'react-native';
+import { View, Switch, Alert } from 'react-native';
+import { Text } from '../i18n/Text';
 import { Ionicons } from '@expo/vector-icons';
 import { lockSettings, setMpin, clearMpin, setBiometric, biometricKind, askBiometric } from '../services/appLock';
 import { Card, Title, Input, Button, styles as ui } from './ui';

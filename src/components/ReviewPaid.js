@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { View, Text, Alert } from 'react-native';
+import { View, Alert } from 'react-native';
+import { Text } from '../i18n/Text';
 import { useExpenses, useFundTxns } from '../hooks';
 import * as api from '../services/db';
 import { Card, Title, Chips, Input, Button, styles as ui } from './ui';

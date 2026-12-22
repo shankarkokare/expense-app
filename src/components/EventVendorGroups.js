@@ -1,6 +1,7 @@
 // Event expenses grouped by vendor (Option A): totals on top, one card per vendor that opens to its expenses
 import React, { useState } from 'react';
-import { View, Text, TouchableOpacity, Alert, Linking } from 'react-native';
+import { View, TouchableOpacity, Alert, Linking } from 'react-native';
+import { Text } from '../i18n/Text';
 import { Ionicons } from '@expo/vector-icons';
 import { useVendors } from '../hooks';
 import { colors, STATUS } from '../theme';

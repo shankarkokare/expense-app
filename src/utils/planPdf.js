@@ -1,3 +1,4 @@
+import { translateHtml } from '../i18n';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import * as FileSystem from 'expo-file-system/legacy';
@@ -16,7 +17,7 @@ export const PLAN_CSS = CSS.replace(/(^|})\s*([^{}]+)\{/g, (m, end, sel) => `${e
 const STATUS = { todo: 'Not started', comparing: 'Comparing', final: 'Finalised', done: 'Done' };
 
 async function share(html, name, title) {
-  const { uri } = await Print.printToFileAsync({ html: `<html><head><meta charset="utf-8"><style>${CSS}</style></head><body>${html}</body></html>` });
+  const { uri } = await Print.printToFileAsync({ html: translateHtml(`<html><head><meta charset="utf-8"><style>${CSS}</style></head><body>${html}</body></html>`) });
   const safe = String(name || 'Report').replace(/[^A-Za-z0-9 _-]/g, '').trim().replace(/\s+/g, '_') || 'Report';
   let target = uri;
   try {

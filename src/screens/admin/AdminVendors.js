@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { View, Text } from 'react-native';
+import { View } from 'react-native';
+import { Text } from '../../i18n/Text';
 import { useVendors } from '../../hooks';
 import { Screen, Grid, Card, Button, Input, Badge, Empty, Loader, styles as ui } from '../../components/ui';
 import { colors } from '../../theme';

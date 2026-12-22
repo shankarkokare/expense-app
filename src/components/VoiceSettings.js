@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, Switch, Linking, Platform } from 'react-native';
+import { View, Switch, Linking, Platform } from 'react-native';
+import { Text } from '../i18n/Text';
 import { isVoiceMuted, setVoiceMuted, getVoiceLang, setVoiceLang, hasMarathiVoice, openAssistant } from '../services/voice';
 import { Card, Button, Chips, Label, styles as ui } from './ui';
 import { colors } from '../theme';

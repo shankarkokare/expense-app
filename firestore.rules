@@ -82,7 +82,8 @@ service cloud.firestore {
           && request.resource.data.status in ['pending', 'approved', 'rejected', 'disabled'])
         // anyone can edit their own name/phone, and mark their email verified once Firebase confirms it
         || (signedIn() && request.auth.uid == uid
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'phone', 'upiId', 'emailVerified'])
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'phone', 'upiId', 'emailVerified', 'language'])
+          && request.resource.data.get('language', 'en') in ['en', 'mr']
           && (request.resource.data.get('emailVerified', false) != true || emailVerified()));
 
       allow delete: if false;

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { getInlineBill } from '../services/db';
-import { View, Text, Image, TouchableOpacity, Modal, Alert, Linking, ActivityIndicator } from 'react-native';
+import { View, Image, TouchableOpacity, Modal, Alert, Linking, ActivityIndicator } from 'react-native';
+import { Text } from '../i18n/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';

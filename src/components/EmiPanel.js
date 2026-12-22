@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { View, Text, Alert } from 'react-native';
+import { View, Alert } from 'react-native';
+import { Text } from '../i18n/Text';
 import { Ionicons } from '@expo/vector-icons';
 import { recordEmi, missEmi, changeEmiRate, recordExtraPayment } from '../services/db';
 import { Card, Title, Input, Button, Chips, Field, styles as ui } from './ui';

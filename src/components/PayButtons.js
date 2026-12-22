@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { View, Text, Alert, Linking, Modal, Platform, ScrollView, TouchableOpacity } from 'react-native';
+import { View, Alert, Linking, Modal, Platform, ScrollView, TouchableOpacity } from 'react-native';
+import { Text } from '../i18n/Text';
 import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
 import UpiPay from '../../modules/upi-pay';

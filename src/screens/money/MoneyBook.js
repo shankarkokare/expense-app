@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { canInvest } from '../../utils/access';
-import { View, Text, Alert, TouchableOpacity } from 'react-native';
+import { View, Alert, TouchableOpacity } from 'react-native';
+import { Text } from '../../i18n/Text';
 import { Ionicons } from '@expo/vector-icons';
 import { useMoneyEntries, useMasterItems } from '../../hooks';
 import { addMoneyEntry, updateMoneyEntry, deleteMoneyEntry, addMasterItem } from '../../services/db';

@@ -111,6 +111,7 @@ export const setSupervisorUsers = (supervisorId, users) =>
     statusUpdatedAt: serverTimestamp(),
   });
 
+export const setMyLanguage = (uid, language) => updateDoc(doc(db, 'users', uid), { language });
 export const updateMyProfile = (uid, { name, phone, upiId }) => updateDoc(doc(db, 'users', uid), { name, phone, upiId: (upiId || '').trim() });
 
 // ---------- calling: admin's contact for everyone ----------

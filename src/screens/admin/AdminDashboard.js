@@ -1,5 +1,5 @@
 import React from 'react';
-import { Text } from 'react-native';
+import { Text } from '../../i18n/Text';
 import { useAuth } from '../../context/AuthContext';
 import { useExpenses, useUsers, useInbox, useBankTxns, useLoans, useEvents, useFundTxns } from '../../hooks';
 import { computeLoan } from '../../utils/loan';

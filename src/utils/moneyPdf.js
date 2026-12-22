@@ -1,3 +1,4 @@
+import { translateHtml } from '../i18n';
 // Summary PDFs for the Money sections (lent, borrowed, share market, gold, pocket money, received funds)
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
@@ -49,7 +50,7 @@ export function summaryHtml(doc, { preparedBy } = {}) {
 }
 
 export async function shareSummaryPdf(doc, opts = {}) {
-  const { uri } = await Print.printToFileAsync({ html: summaryHtml(doc, opts) });
+  const { uri } = await Print.printToFileAsync({ html: translateHtml(summaryHtml(doc, opts)) });
   const safe = String(doc.title || 'Summary').replace(/[^A-Za-z0-9 _-]/g, '').trim().replace(/\s+/g, '_') || 'Summary';
   let target = uri;
   try {

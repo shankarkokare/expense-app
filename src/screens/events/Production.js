@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { View, Text, TouchableOpacity, Alert, TextInput } from 'react-native';
+import { View, TouchableOpacity, Alert } from 'react-native';
+import { Text, TextInput } from '../../i18n/Text';
 import { Ionicons } from '@expo/vector-icons';
 import { addPlanItem, updatePlanItem, deletePlanItem, newId } from '../../services/plan';
 import { Input, Button, Empty } from '../../components/ui';
