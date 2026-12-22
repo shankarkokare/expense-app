@@ -253,6 +253,8 @@ service cloud.firestore {
               && request.resource.data.paidAmount is number && request.resource.data.paidAmount > 0)
             || move('pending', 'rejected') || move('pending', 'info_requested') || move('info_requested', 'rejected')
             || move('processed', 'settled')
+            // fix an expense closed as paid although less than its amount was paid
+            || (move('paid', 'partial') && resource.data.get('paidAmount', 0) < resource.data.amount)
             // review of an expense the supervisor already paid: settle later, or settle now from their advance
             || (move('review', 'processed') && request.resource.data.get('fundingMode', '') == 'postfund')
             || (move('review', 'settled') && request.resource.data.get('fundingMode', '') == 'prefund'

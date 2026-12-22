@@ -74,20 +74,26 @@ export default function AdminDecision({ expense: e, profile }) {
     const a = Number(paid);
     if (!(a > 0)) return Alert.alert('Amount', 'Enter the amount you paid.');
     if (kind === 'part' && !(amount > 0)) return Alert.alert('Part payment', 'This request has no total amount yet, so record it as a full payment.');
-    const part = kind === 'part' && a < amount - 0.5;
-    Alert.alert(part ? 'Approve & record part payment?' : 'Approve & mark paid?', `You paid ${money(a)} to ${e.vendorName} by ${payMode}.${part ? ` ${money(amount - a)} stays pending.` : ''}`, [
+    const short = amount > 0 && a < amount - 0.5;
+    if (short)
+      return Alert.alert('Less than the expense amount', `You paid ${money(a)} of ${money(amount)} to ${e.vendorName} by ${payMode}. ${money(amount - a)} is still unpaid.`, [
+        { text: 'Cancel', style: 'cancel' },
+        { text: `Keep ${money(amount - a)} pending`, onPress: () => recordSelf({ amt: a, m: payMode, rf: ref, txnId: linkTxn, part: true }) },
+        { text: 'Close, rest waived', style: 'destructive', onPress: () => recordSelf({ amt: a, m: payMode, rf: ref, txnId: linkTxn, closeShort: true }) },
+      ]);
+    Alert.alert('Approve & mark paid?', `You paid ${money(a)} to ${e.vendorName} by ${payMode}.`, [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Confirm', onPress: () => recordSelf({ amt: a, m: payMode, rf: ref, txnId: linkTxn }) },
     ]);
   };
 
   // Admin pays personally (and links the bank SMS debit, if one was picked)
-  const recordSelf = ({ amt, m, rf, txnId }) =>
+  const recordSelf = ({ amt, m, rf, txnId, part, closeShort }) =>
     run(async () => {
-      const final = kind === 'full' || !(amount > 0) || amt >= amount - 0.5;
-      await api.recordExpensePayment(e, profile, { amount: amt, mode: m, ref: rf, note, final, source });
+      const final = !part && (!(amount > 0) || amt >= amount - 0.5 || closeShort);
+      await api.recordExpensePayment(e, profile, { amount: amt, mode: m, ref: rf, note, final, source, closeShort });
       if (txnId) await api.linkBankTxn(txnId, e.id, profile).catch(() => {});
-    }, kind === 'part' && amt < amount - 0.5 ? `Approved. ${money(amt)} paid, ${money(amount - amt)} pending (Partial Paid).` : 'Approved and marked as paid.');
+    }, amt < amount - 0.5 && !closeShort ? `Approved. ${money(amt)} paid, ${money(amount - amt)} pending (Partial Paid).` : 'Approved and marked as paid.');
 
   return (
     <Card style={{ padding: 18 }}>

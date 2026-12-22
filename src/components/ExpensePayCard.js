@@ -36,12 +36,12 @@ export default function ExpensePayCard({ expense: e, profile, title, intro, onDo
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [kind, balance]);
 
-  const record = async ({ amt, m, rf, txnId }) => {
+  const record = async ({ amt, m, rf, txnId, part, closeShort }) => {
     // a "part" payment that covers the whole balance closes the expense
-    const final = kind === 'full' || (balance > 0 && amt >= balance - 0.5);
+    const final = !part && (kind === 'full' || (balance > 0 && amt >= balance - 0.5));
     setBusy(true);
     try {
-      const r = await api.recordExpensePayment(e, profile, { amount: amt, mode: m, ref: rf, note, final, source });
+      const r = await api.recordExpensePayment(e, profile, { amount: amt, mode: m, ref: rf, note, final, source, closeShort });
       if (txnId) await api.linkBankTxn(txnId, e.id, profile).catch(() => {});
       setNote('');
       setSource(null);
@@ -67,6 +67,13 @@ export default function ExpensePayCard({ expense: e, profile, title, intro, onDo
     const amt = Number(paid);
     if (!(amt > 0)) return Alert.alert('Amount', kind === 'part' ? 'Enter the amount paid now.' : 'Enter the amount paid to the vendor.');
     if (kind === 'part' && !(Number(e.amount) > 0)) return Alert.alert('Part payment', 'This expense has no total amount yet, so record it as a full payment.');
+    // "Full" but less than the balance: keep the rest pending (default) or close and waive it
+    if (kind === 'full' && balance > 0 && amt < balance - 0.5)
+      return Alert.alert('Less than the amount due', `${money(amt)} entered, but ${money(balance)} is due. ${money(balance - amt)} would still be unpaid.`, [
+        { text: 'Cancel', style: 'cancel' },
+        { text: `Keep ${money(balance - amt)} pending`, onPress: () => record({ amt, m: mode, rf: ref, txnId: linkTxn, part: true }) },
+        { text: 'Close, rest waived', style: 'destructive', onPress: () => record({ amt, m: mode, rf: ref, txnId: linkTxn, closeShort: true }) },
+      ]);
     record({ amt, m: mode, rf: ref, txnId: linkTxn });
   };
 

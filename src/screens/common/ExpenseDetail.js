@@ -314,6 +314,15 @@ export default function ExpenseDetail({ route, navigation }) {
           </View>
         ))}
       </Card>
+      {isAdmin && e.status === 'paid' && Number(e.amount) > 0 && Number(e.paidAmount || 0) < Number(e.amount) - 0.5 && !e.waivedAmount ? (
+        <Card style={{ backgroundColor: '#FFF3E0' }}>
+          <Text style={{ color: '#E65100', fontWeight: '800' }}>
+            Marked paid, but only {money(e.paidAmount || 0)} of {money(e.amount)} was paid.
+          </Text>
+          <Text style={{ color: colors.text, marginTop: 4, marginBottom: 10 }}>{money(Number(e.amount) - Number(e.paidAmount || 0))} is still owed.</Text>
+          <Button title={`Reopen: ${money(Number(e.amount) - Number(e.paidAmount || 0))} pending`} icon="refresh" onPress={() => run(() => api.reopenAsPartial(e, profile), 'Back to Part paid. Record the rest when you pay it.')} />
+        </Card>
+      ) : null}
       {canEditExpense ? (
         <Button title="Edit Expense" icon="create-outline" variant="outline" onPress={() => navigation.navigate('EditExpense', { id: e.id })} style={{ marginBottom: 12 }} />
       ) : null}

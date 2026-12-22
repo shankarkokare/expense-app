@@ -1631,7 +1631,7 @@ const r2 = (x) => Math.round(x * 100) / 100;
 //  final = true  → the expense is fully paid: admin → paid · supervisor → processed (post-fund) / settled (pre-fund)
 //  final = false → part payment: status "partial", more payments can follow
 // source (optional) = received fund that the money came from
-export async function recordExpensePayment(e, profile, { amount, mode, ref, note, date, final, source }) {
+export async function recordExpensePayment(e, profile, { amount, mode, ref, note, date, final, source, closeShort }) {
   const amt = r2(Number(amount));
   if (!(amt > 0)) throw new Error('Enter the amount paid.');
   const isAdmin = profile.role === 'admin';
@@ -1642,10 +1642,12 @@ export async function recordExpensePayment(e, profile, { amount, mode, ref, note
   const day = date || new Date().toISOString().slice(0, 10);
   const pay = { id: payId, amount: amt, date: day, mode, ref: ref || '', note: note || '', by: profile.id, byName: profile.name, role: profile.role, at: Date.now(), ...(source ? { sourceId: source.id, sourceLabel: source.label || '' } : {}) };
   const balance = Number(e.amount) > 0 ? r2(Number(e.amount) - paidNow) : 0;
+  // never close an expense while money is still owed, unless the payer says the rest is waived
+  if (final && balance > 0.5 && !closeShort) final = false;
   const prefund = !isAdmin && e.fundingMode === 'prefund';
   const status = !final ? 'partial' : isAdmin ? 'paid' : prefund ? 'settled' : 'processed';
   const label = final
-    ? `${prev.length ? 'Final payment' : 'Paid'} ${money0(amt)} (${mode})${prefund ? ' from advance fund' : ''}`
+    ? `${prev.length ? 'Final payment' : 'Paid'} ${money0(amt)} (${mode})${prefund ? ' from advance fund' : ''}${balance > 0.5 ? ` · closed with ${money0(balance)} not paid (waived)` : ''}`
     : `Part payment ${money0(amt)} (${mode}) · ${money0(balance)} pending`;
 
   const batch = writeBatch(db);
@@ -1653,6 +1655,7 @@ export async function recordExpensePayment(e, profile, { amount, mode, ref, note
     status,
     payments: [...prev, pay],
     paidAmount: paidNow,
+    ...(final && balance > 0.5 ? { waivedAmount: balance } : {}),
     lastPayId: payId,
     lastPayAmount: amt,
     paymentMode: mode,
@@ -1683,6 +1686,14 @@ export async function recordExpensePayment(e, profile, { amount, mode, ref, note
   await batch.commit();
   return { status, paidNow, balance };
 }
+
+// Admin: an expense marked paid although less than its amount was paid → back to "partly paid"
+export const reopenAsPartial = (e, admin) =>
+  updateDoc(doc(db, 'expenses', e.id), {
+    status: 'partial',
+    updatedAt: serverTimestamp(),
+    history: arrayUnion(hist(`Reopened as part paid: ${money0(e.paidAmount)} of ${money0(e.amount)} paid, ${money0(Number(e.amount) - Number(e.paidAmount))} pending`, admin)),
+  });
 
 // ---------- batch settlement: many supervisors' expenses at once ----------
 // One settlement record per supervisor, all written together
