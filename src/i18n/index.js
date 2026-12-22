@@ -3,6 +3,7 @@
 import { Alert } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import MR from './mr';
+import WORDS from './words';
 
 let lang = 'en';
 const listeners = new Set();
@@ -50,9 +51,35 @@ const DATE_WORDS = {
   am: 'सकाळी', pm: 'सायं', AM: 'सकाळी', PM: 'सायं',
 };
 const DATE_RE = new RegExp('\\b(' + Object.keys(DATE_WORDS).sort((a, b) => b.length - a.length).join('|') + ')\\b', 'g');
+// Marathi names the admin typed for names people use (expense titles, items, events): lowercase English → Marathi
+let CUSTOM = {};
+export function setCustomNames(map) {
+  const next = {};
+  Object.entries(map || {}).forEach(([k, v]) => v && (next[String(k).trim().toLowerCase()] = String(v).trim()));
+  CUSTOM = next;
+  cache.clear();
+}
+export const customNames = () => CUSTOM;
+// a name translated word by word (only when every word is known): "Natural sand" → "नैसर्गिक वाळू"
+export function wordByWord(s) {
+  const parts = s.split(/(\s+|[,()/+]|-(?=\s)|\d+(?:\.\d+)?)/).filter((x) => x != null && x !== '');
+  let any = false;
+  const out = parts.map((p) => {
+    if (!/[A-Za-z]/.test(p)) return p;
+    const w = p.toLowerCase();
+    const hit = CUSTOM[w] ?? WORDS[w] ?? (w.endsWith('s') ? WORDS[w.slice(0, -1)] : undefined);
+    if (hit == null) return null;
+    any = true;
+    return hit;
+  });
+  if (!any || out.includes(null)) return null;
+  return out.join('').replace(/\s{2,}/g, ' ').trim();
+}
 const SUFFIX = /(\s*[*:?!.…›]+|\s+\(optional\))$/;
 function lookup(s, depth) {
   if (MR[s] != null) return MR[s];
+  const low = s.toLowerCase();
+  if (CUSTOM[low] != null) return CUSTOM[low];
   // trailing " *", ":", "…" etc.
   const m = s.match(SUFFIX);
   if (m && s.length > m[0].length) {
@@ -83,6 +110,8 @@ function lookup(s, depth) {
     if (!/[A-Za-z]/.test(d)) return d;
   }
   DATE_RE.lastIndex = 0;
+  // names people typed: word by word when every word is known
+  if (s.length <= 60) return wordByWord(s);
   return null;
 }
 // translate one piece of text (keeps leading / trailing spaces); English: unchanged

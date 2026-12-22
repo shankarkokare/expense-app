@@ -39,6 +39,7 @@ export const useEventExpenses = (profile, eventId, canSeeAll = false) =>
 export const useCropExpenses = (profile, cropId) =>
   useLive((cb) => api.watchCropExpenses(profile, cropId, cb), [profile?.id, profile?.role, cropId], !!profile && !!cropId);
 export const useFundTxns = (profile) => useLive((cb) => api.watchFundTxns(profile, cb), [profile?.id, profile?.role], !!profile);
+export const useTranslations = (on = true) => useLive((cb) => api.watchTranslations(cb), [], on);
 export const useMasterItems = () => useLive((cb) => api.watchMasterItems(cb), []);
 export const useInbox = (enabled = true) => useLive((cb) => api.watchInbox(cb), [], enabled);
 export const useSettlements = (profile) =>

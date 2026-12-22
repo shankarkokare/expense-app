@@ -15,6 +15,7 @@ import ForgotPasswordScreen from '../screens/auth/ForgotPasswordScreen';
 import AdminDashboard from '../screens/admin/AdminDashboard';
 import AdminRequests from '../screens/admin/AdminRequests';
 import AdminUsers from '../screens/admin/AdminUsers';
+import MarathiNames from '../screens/admin/MarathiNames';
 import AdminVendors from '../screens/admin/AdminVendors';
 import AdminSettlements from '../screens/admin/AdminSettlements';
 import VendorForm from '../screens/admin/VendorForm';
@@ -232,6 +233,7 @@ export default function RootNavigator() {
             options={({ route }) => ({ title: route.params?.farm ? 'Edit Farm' : 'Register Farm' })}
           />
           <Stack.Screen name="Users" component={AdminUsers} options={{ title: 'Users & Supervisors' }} />
+          <Stack.Screen name="MarathiNames" component={MarathiNames} options={{ title: 'Marathi names' }} />
           <Stack.Screen name="Settlements" component={AdminSettlements} options={{ title: 'Settlements' }} />
           <Stack.Screen name="Dashboard" component={AdminDashboard} options={{ title: 'Insights' }} />
           <Stack.Screen name="SupervisorFunds" component={SupervisorFunds} options={{ title: 'Supervisor Funds' }} />

@@ -2546,5 +2546,15 @@ export default {
  "✓ Finalised": "✓ अंतिम केले",
  "✓ Finalised:": "✓ अंतिम केले:",
  "✓ verified": "✓ पडताळले",
- "⭐ Rating": "⭐ रेटिंग"
+ "⭐ Rating": "⭐ रेटिंग",
+ "Marathi names": "मराठी नावे",
+ "Names people type (expenses, items, events, dropdown items) are shown in Marathi to Marathi users and in Marathi reports. Common words translate by themselves; type the Marathi for the rest. Shop and people names stay as typed.": "लोकांनी टाइप केलेली नावे (खर्च, वस्तू, कार्यक्रम, ड्रॉपडाउन बाबी) मराठी वापरकर्त्यांना आणि मराठी अहवालांत मराठीत दिसतात. नेहमीचे शब्द आपोआप भाषांतरित होतात; बाकीच्यांचे मराठी नाव टाइप करा. दुकाने आणि लोकांची नावे टाइप केल्याप्रमाणेच राहतात.",
+ "Automatic": "आपोआप",
+ "Type the Marathi name.": "मराठी नाव टाइप करा.",
+ "Marathi name": "मराठी नाव",
+ "Every name has a Marathi name.": "प्रत्येक नावाला मराठी नाव आहे.",
+ "Nothing here.": "येथे काहीही नाही.",
+ "Search to see more.": "अधिक पाहण्यासाठी शोधा.",
+ "To translate ({0})": "भाषांतर करायचे ({0})",
+ "Typed ({0})": "टाइप केलेले ({0})"
 };

@@ -18,6 +18,7 @@ export default function AdminMore({ navigation }) {
     { icon: 'wallet', color: '#0E7C7B', title: 'Supervisor funds', onPress: go('SupervisorFunds') },
     { icon: 'people', color: '#7B4DD6', title: 'Users', badge: users.filter((u) => u.status === 'pending').length, onPress: go('Users') },
     { icon: 'list', color: '#D98A00', title: 'Dropdown lists', onPress: go('MasterLists') },
+    { icon: 'language', color: '#C2185B', title: 'Marathi names', onPress: go('MarathiNames') },
     { icon: 'storefront', color: '#6D4C41', title: 'Vendors', onPress: go('Vendors') },
     { icon: 'logo-whatsapp', color: '#25A35A', title: 'WhatsApp bills', badge: inbox.length, onPress: go('WhatsAppInbox') },
     { icon: 'person', color: '#455A64', title: 'My profile', onPress: go('Profile') },

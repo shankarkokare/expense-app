@@ -5,7 +5,8 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthProvider, useAuth } from './src/context/AuthContext';
 import RootNavigator from './src/navigation/RootNavigator';
 import { navRef } from './src/navigation/navRef';
-import { getLang, setLang, onLang, loadSavedLang } from './src/i18n';
+import { getLang, setLang, onLang, loadSavedLang, setCustomNames } from './src/i18n';
+import { watchTranslations } from './src/services/db';
 
 // Language follows the user's profile (English / मराठी); the screens are rebuilt when it changes
 function Root() {
@@ -15,6 +16,16 @@ function Root() {
     loadSavedLang();
     return onLang(setL);
   }, []);
+  // Marathi names the admin typed for expense / item names
+  const [, setNamesVer] = useState(0);
+  const approved = !!(profile && profile.status === 'approved');
+  useEffect(() => {
+    if (!approved) return undefined;
+    return watchTranslations((d) => {
+      setCustomNames(d && d.map);
+      setNamesVer((v) => v + 1);
+    });
+  }, [approved]);
   useEffect(() => {
     if (profile && profile.language) setLang(profile.language);
   }, [profile && profile.language]);

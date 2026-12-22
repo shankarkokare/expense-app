@@ -15,6 +15,8 @@ import {
   arrayRemove,
   writeBatch,
   runTransaction,
+  deleteField,
+  FieldPath,
 } from 'firebase/firestore';
 import * as ImageManipulator from 'expo-image-manipulator';
 import { ref as storageRef, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage';
@@ -1603,6 +1605,11 @@ export async function deleteFarm(farmId, crops) {
 export const deleteCrop = (id) => deleteDoc(doc(db, 'crops', id));
 
 // ---------- dropdown lists (farm types, fertilizers, children) ----------
+// Marathi names for names people type (admin keeps them): meta/translations { map: { english: marathi } }
+export const watchTranslations = (cb) => listenDoc(doc(db, 'meta', 'translations'), cb);
+export const saveTranslation = (admin, en, mr) =>
+  setDoc(doc(db, 'meta', 'translations'), { map: { [en.trim().toLowerCase()]: mr.trim() }, updatedAt: serverTimestamp(), updatedBy: admin.name }, { merge: true });
+export const removeTranslation = (en) => updateDoc(doc(db, 'meta', 'translations'), new FieldPath('map', en.trim().toLowerCase()), deleteField());
 export const watchMasterItems = (cb) => listen(collection(db, 'masterItems'), cb);
 export const deleteMasterItem = (id) => deleteDoc(doc(db, 'masterItems', id));
 export const updateMasterItem = (id, patch) => updateDoc(doc(db, 'masterItems', id), patch);
