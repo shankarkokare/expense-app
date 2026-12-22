@@ -88,9 +88,11 @@ export default function ExpenseDetail({ route, navigation }) {
     }
   };
 
-  const EDITABLE = ['pending', 'info_requested', 'approved', 'processing'];
-  const canEditExpense =
-    EDITABLE.includes(e.status) && (isAdmin || (isSup && (e.supervisorId === profile.id || e.raisedBy === profile.id || e.requestedBy === profile.id)));
+  // Admin edits anything any time. Requester / supervisor: directly until approved, then as an edit request.
+  const isOwnerOf = e.raisedBy === profile.id || e.requestedBy === profile.id || (isSup && e.supervisorId === profile.id);
+  const canEditExpense = e.status !== 'cancelled' && (isAdmin || (isOwnerOf && e.status !== 'rejected'));
+  const editNeedsOk = !isAdmin && !api.DIRECT_EDIT.includes(e.status);
+  const er = e.editRequest;
 
   // Supervisor records the vendor payment (and links the bank SMS debit, if one was picked)
   const recordPayment = ({ amt, m, rf, txnId }) =>
@@ -323,8 +325,33 @@ export default function ExpenseDetail({ route, navigation }) {
           <Button title={`Reopen: ${money(Number(e.amount) - Number(e.paidAmount || 0))} pending`} icon="refresh" onPress={() => run(() => api.reopenAsPartial(e, profile), 'Back to Part paid. Record the rest when you pay it.')} />
         </Card>
       ) : null}
-      {canEditExpense ? (
-        <Button title="Edit Expense" icon="create-outline" variant="outline" onPress={() => navigation.navigate('EditExpense', { id: e.id })} style={{ marginBottom: 12 }} />
+      {er ? (
+        <Card style={{ backgroundColor: '#FFF8E1', borderWidth: 1, borderColor: '#FFB300' }}>
+          <Text style={{ color: '#E65100', fontWeight: '800' }}>✎ Edit waiting for admin approval</Text>
+          <Text style={{ color: colors.muted, marginTop: 2, marginBottom: 8 }}>by {er.byName}</Text>
+          {(er.changes || []).map((c, i) => (
+            <View key={i} style={{ paddingVertical: 5, borderTopWidth: i ? 1 : 0, borderTopColor: '#FFE0B2' }}>
+              <Text style={{ color: colors.muted, fontSize: 12, fontWeight: '700' }}>{c.field}</Text>
+              <Text style={{ color: colors.text }}>
+                <Text style={{ textDecorationLine: 'line-through', color: colors.muted }}>{c.from}</Text>  →  <Text style={{ fontWeight: '800' }}>{c.to}</Text>
+              </Text>
+            </View>
+          ))}
+          {isAdmin ? (
+            <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+              <Button style={{ flex: 1 }} title="Approve edit" icon="checkmark" onPress={() => run(() => api.approveExpenseEdit(e, profile), 'Edit applied.')} />
+              <Button style={{ flex: 1 }} variant="outline" title="Reject" icon="close" onPress={() => run(() => api.rejectExpenseEdit(e, profile), 'Edit rejected.')} />
+            </View>
+          ) : er.by === profile.id ? (
+            <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+              <Button style={{ flex: 1 }} variant="light" title="Change it" icon="create-outline" onPress={() => navigation.navigate('EditExpense', { id: e.id })} />
+              <Button style={{ flex: 1 }} variant="outline" title="Withdraw" icon="close" onPress={() => run(() => api.rejectExpenseEdit(e, profile), 'Edit request withdrawn.')} />
+            </View>
+          ) : null}
+        </Card>
+      ) : null}
+      {canEditExpense && !(er && er.by === profile.id && !isAdmin) ? (
+        <Button title={editNeedsOk ? 'Edit (admin approves)' : 'Edit Expense'} icon="create-outline" variant="outline" onPress={() => navigation.navigate('EditExpense', { id: e.id })} style={{ marginBottom: 12 }} />
       ) : null}
       {isAdmin ? (
         <Button

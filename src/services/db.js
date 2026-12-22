@@ -945,6 +945,109 @@ export async function editExpense(e, profile, d) {
   await moveKey(e, after, profile);
 }
 
+// ---------- full edit: everything can change ----------
+// Admin edits any expense directly. Requester / supervisor edit directly until the admin approves it;
+// after that their change becomes an edit request the admin approves (they can change it until then).
+export const DIRECT_EDIT = ['pending', 'info_requested'];
+const CHANGE_LABELS = { title: 'Title', description: 'Details', expenseDate: 'Date', vendorName: 'Vendor', amount: 'Amount', type: 'Expense type', eventName: 'Event', items: 'Items' };
+
+function editPatch(e, d) {
+  const cat = d.typeChanged ? d.category : e.category;
+  const tf = d.typeChanged ? typeFields(d) : {};
+  const ev = d.typeChanged ? (cat === 'event' || cat === 'personal' ? d.event || null : null) : undefined;
+  const patch = {
+    title: d.title.trim(),
+    description: (d.description || '').trim(),
+    expenseDate: d.expenseDate,
+    vendorId: d.vendor ? d.vendor.id || null : null,
+    vendorName: d.vendor ? d.vendor.name : 'No vendor',
+    amount: Number(d.amount),
+    amountPending: !(Number(d.amount) > 0),
+    fertilizerName: d.fertilizerName || null,
+    ...itemFields(d),
+    ...(d.typeChanged ? { category: cat, ...tf } : {}),
+    ...(ev !== undefined ? { eventId: ev ? ev.id : null, eventName: ev ? ev.name : null, eventViewers: ev ? ev.expenseViewers || [] : [] } : {}),
+  };
+  // paid / part paid follow the new amount (when the admin paid it)
+  const paid = Number(e.paidAmount || 0);
+  if (e.fundingMode === 'admin' || e.processedBy === 'admin') {
+    if (e.status === 'paid' && paid > 0 && Number(d.amount) > paid + 0.5 && !e.waivedAmount) patch.status = 'partial';
+    if (e.status === 'partial' && Number(d.amount) > 0 && paid >= Number(d.amount) - 0.5) patch.status = 'paid';
+  }
+  const changes = [];
+  if (patch.title !== e.title) changes.push(['title', e.title, patch.title]);
+  if (patch.description !== (e.description || '')) changes.push(['description', e.description || '—', patch.description || '—']);
+  if (patch.expenseDate !== e.expenseDate) changes.push(['expenseDate', e.expenseDate, patch.expenseDate]);
+  if (patch.vendorName !== (e.vendorName || 'No vendor')) changes.push(['vendorName', e.vendorName || 'No vendor', patch.vendorName]);
+  if (Number(patch.amount) !== Number(e.amount)) changes.push(['amount', `₹${Number(e.amount).toLocaleString('en-IN')}`, `₹${Number(patch.amount).toLocaleString('en-IN')}`]);
+  if (d.typeChanged) changes.push(['type', catLabelPlain(e), catLabelPlain({ ...e, ...patch })]);
+  if (ev !== undefined && (ev ? ev.id : null) !== (e.eventId || null)) changes.push(['eventName', e.eventName || '—', ev ? ev.name : '—']);
+  if (JSON.stringify((patch.items || []).map((i) => [i.itemName, i.quantity, i.rate, i.amount])) !== JSON.stringify((e.items || []).map((i) => [i.itemName, i.quantity, i.rate, i.amount]))) changes.push(['items', `${(e.items || []).length} lines`, `${(patch.items || []).length} lines`]);
+  return { patch, changes: changes.map(([k, a, b]) => ({ field: CHANGE_LABELS[k] || k, from: String(a), to: String(b) })) };
+}
+const changeText = (changes) => changes.map((c) => `${c.field}: ${c.from} → ${c.to}`).join(' · ');
+
+export async function applyExpenseEdit(e, profile, d, { note } = {}) {
+  const { patch, changes } = editPatch(e, d);
+  const after = { ...e, ...patch };
+  if (expenseKeyId(after) !== expenseKeyId(e)) await assertNoDuplicate(after, profile, e.id);
+  await updateDoc(doc(db, 'expenses', e.id), {
+    ...patch,
+    editedBy: profile.name,
+    editedAt: Date.now(),
+    updatedAt: serverTimestamp(),
+    history: arrayUnion(hist(`${note || `Edited by ${profile.name}`}${changes.length ? ': ' + changeText(changes) : ''}`, profile)),
+  });
+  await moveKey(e, after, profile).catch(() => {});
+  return changes;
+}
+
+// requester / supervisor after approval: the change waits for the admin
+export async function requestExpenseEdit(e, profile, d) {
+  const { changes } = editPatch(e, d);
+  if (!changes.length) throw new Error('Nothing was changed.');
+  const data = {
+    title: d.title,
+    description: d.description || '',
+    expenseDate: d.expenseDate,
+    vendor: d.vendor ? { id: d.vendor.id || null, name: d.vendor.name } : null,
+    amount: Number(d.amount),
+    items: d.items || [],
+    crops: (d.crops || []).map((c) => ({ id: c.id, cropName: c.cropName, farmId: c.farmId, farmName: c.farmName, farmCode: c.farmCode || '' })),
+    fertilizerName: d.fertilizerName || null,
+    typeChanged: !!d.typeChanged,
+    ...(d.typeChanged ? { category: d.category, ...typeFields(d), subType: d.subType || null, event: d.event ? { id: d.event.id, name: d.event.name, expenseViewers: d.event.expenseViewers || [] } : null } : {}),
+  };
+  await updateDoc(doc(db, 'expenses', e.id), {
+    editRequest: { by: profile.id, byName: profile.name, role: profile.role, at: Date.now(), changes, data },
+    updatedAt: serverTimestamp(),
+    history: arrayUnion(hist(`${e.editRequest ? 'Edit request changed' : 'Edit requested'} by ${profile.name}: ${changeText(changes)}`, profile)),
+  });
+  return changes;
+}
+export async function approveExpenseEdit(e, admin) {
+  const r = e.editRequest;
+  if (!r) return;
+  const { patch } = editPatch(e, r.data);
+  const after = { ...e, ...patch };
+  if (expenseKeyId(after) !== expenseKeyId(e)) await assertNoDuplicate(after, admin, e.id);
+  await updateDoc(doc(db, 'expenses', e.id), {
+    ...patch,
+    editRequest: null,
+    editedBy: r.byName,
+    editedAt: Date.now(),
+    updatedAt: serverTimestamp(),
+    history: arrayUnion(hist(`Edit by ${r.byName} approved: ${changeText(r.changes || [])}`, admin)),
+  });
+  await moveKey(e, after, admin).catch(() => {});
+}
+export const rejectExpenseEdit = (e, profile, note) =>
+  updateDoc(doc(db, 'expenses', e.id), {
+    editRequest: null,
+    updatedAt: serverTimestamp(),
+    history: arrayUnion(hist(profile.role === 'admin' ? `Edit by ${e.editRequest ? e.editRequest.byName : ''} rejected` : `Edit request withdrawn by ${profile.name}`, profile, note)),
+  });
+
 // Admin changes the expense type (category) of any expense, with its "expense for", child or person.
 // Leaving Farm removes the crop link; moving to Event needs the event.
 export async function changeExpenseCategory(e, admin, d) {

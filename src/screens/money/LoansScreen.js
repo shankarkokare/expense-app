@@ -184,7 +184,7 @@ function MoneyHome({ profile, sections, onPick }) {
     share: [money(sumAmt(share, 'out') - sumAmt(share, 'in')), 'net invested'],
     gold: [`${gramsOf(gold)} g`, (() => { const a = sumAmt(gold.filter((e) => e.currency === 'AED')); return money(sumAmt(gold.filter((e) => (e.currency || 'INR') === 'INR'))) + (a ? ` · AED ${Math.round(a).toLocaleString('en-US')}` : ''); })()],
     personal: [money(sumAmt(pocket.filter((e) => (e.date || '').startsWith(month)))), 'this month'],
-    received: [money(sumAmt(received)), `${received.length} entries`],
+    received: [money(sumAmt(received.filter((r) => !(r.fundType === 'loan' || r.source === 'loan')))), `${received.filter((r) => !(r.fundType === 'loan' || r.source === 'loan')).length} entries`],
     bank: ['SMS', 'debits → expenses'],
   };
   const cols = isTablet ? 3 : 2;

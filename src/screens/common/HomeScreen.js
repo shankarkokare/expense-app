@@ -163,7 +163,7 @@ export default function HomeScreen({ navigation }) {
     { key: 'spent', icon: 'stats-chart', color: '#E5533D', bg: '#FFF1EE', ink: '#A8321F', label: 'Spent', value: money(spent), sub: sign(pct(spent, spentBefore)) || `${monthCount} expense${monthCount === 1 ? '' : 's'}`, go: () => go(isAdmin ? 'Dashboard' : 'Reports') },
   ];
   if (isAdmin) {
-    const recIn = (m) => sum(received.filter((r) => (r.date || '').startsWith(m)));
+    const recIn = (m) => sum(received.filter((r) => !(r.fundType === 'loan' || r.source === 'loan') && (r.date || '').startsWith(m)));
     const earned = recIn(thisM);
     stats.push({ key: 'earned', icon: 'wallet', color: '#1B7F5A', bg: '#E9F7EF', ink: '#14603F', label: 'Income', value: money(earned), sub: sign(pct(earned, recIn(lastM))) || 'this month', go: () => go('MoneySection', { section: 'received' }) });
   } else if (isSup) {

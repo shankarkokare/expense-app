@@ -6,6 +6,7 @@ import { useEvent, useEventExpenses, usePlan } from '../../hooks';
 import { setEventStatus, deleteEvent } from '../../services/db';
 import { Screen, Grid, Card, Field, Title, Chips, Button, Badge, Empty, Loader, useLayout, styles as ui } from '../../components/ui';
 import ExpenseCard from '../../components/ExpenseCard';
+import EventVendorGroups from '../../components/EventVendorGroups';
 import { colors, CATEGORIES, EVENT_STATUS } from '../../theme';
 import { money, fmtDate, spentAmount, catOf } from '../../utils/format';
 import { eventType } from './EventsScreen';
@@ -41,6 +42,7 @@ export default function EventDetail({ route, navigation }) {
   const expenses = useEventExpenses(profile, id, canSeeAll);
   const fullView = isAdmin || canSeeAll;
   const [filter, setFilter] = useState('all');
+  const [byVendor, setByVendor] = useState(false);
   const [pdfBusy, setPdfBusy] = useState(false);
   const [delBusy, setDelBusy] = useState(false);
   // admin manages every event; a supervisor manages the events they created
@@ -224,8 +226,11 @@ export default function EventDetail({ route, navigation }) {
         <Text style={{ color: colors.muted, marginBottom: 12 }}>This event is completed. New expenses can't be added.</Text>
       ) : null}
       <Title style={{ marginTop: 0 }}>{fullView ? `Expenses (${expenses.length})` : `My expenses (${expenses.length})`}</Title>
-      <Chips options={FILTERS} value={filter} onChange={setFilter} />
-      {list.length === 0 ? (
+      <Chips options={[{ key: 'all', label: 'All expenses' }, { key: 'vendor', label: 'By vendor' }]} value={byVendor ? 'vendor' : 'all'} onChange={(k) => setByVendor(k === 'vendor')} />
+      {byVendor ? null : <Chips options={FILTERS} value={filter} onChange={setFilter} />}
+      {byVendor ? (
+        expenses.length ? <EventVendorGroups ev={ev} expenses={expenses} preparedBy={profile.name} onOpen={(e) => navigation.navigate('ExpenseDetail', { id: e.id })} /> : <Empty text="No expenses here yet." />
+      ) : list.length === 0 ? (
         <Empty text="No expenses here yet." />
       ) : (
         list.map((e) => <ExpenseCard key={e.id} expense={e} showRequester={fullView} hideEvent onPress={() => navigation.navigate('ExpenseDetail', { id: e.id })} />)

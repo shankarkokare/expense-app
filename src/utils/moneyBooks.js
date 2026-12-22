@@ -66,6 +66,10 @@ export function receivedBalances(received, payments, uses = []) {
   return out;
 }
 
+// Borrowed money can pay for things (it is a source of funds) but it is not income
+export const isBorrowedFund = (r) => r.fundType === 'loan' || r.source === 'loan';
+export const isIncome = (r) => !isBorrowedFund(r);
+
 export function receivedSummary(received, payments, uses = []) {
   const total = r2((received || []).reduce((t, r) => t + Number(r.amount || 0), 0));
   const ids = new Set((received || []).map((r) => r.id));

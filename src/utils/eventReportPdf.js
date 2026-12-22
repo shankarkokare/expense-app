@@ -117,3 +117,48 @@ export async function shareEventReport(ev, expenses, opts) {
   if (!(await Sharing.isAvailableAsync())) throw new Error('Sharing is not available on this device.');
   await Sharing.shareAsync(target, { mimeType: 'application/pdf', dialogTitle: `${ev.name} report`, UTI: 'com.adobe.pdf' });
 }
+
+// ---------- vendor statement (one vendor, one event) ----------
+export function vendorTotals(list) {
+  const counted = list.filter((e) => COUNTED.includes(e.status));
+  const total = counted.reduce((t, e) => t + Number(e.amount || 0), 0);
+  const paid = counted.reduce((t, e) => t + (PAID.includes(e.status) ? Number(e.paidAmount != null ? e.paidAmount : e.amount || 0) : 0), 0);
+  const waiting = list.filter((e) => ['pending', 'info_requested'].includes(e.status)).reduce((t, e) => t + Number(e.amount || 0), 0);
+  return { total, paid, pending: Math.max(0, total - paid), waiting, count: list.length };
+}
+export function vendorStatementHtml(ev, vendorName, list, { preparedBy } = {}) {
+  const t = vendorTotals(list);
+  const rows = [...list]
+    .sort((a, b) => (a.expenseDate || '').localeCompare(b.expenseDate || ''))
+    .map((e) => {
+      const off = ['rejected', 'cancelled'].includes(e.status);
+      const paid = PAID.includes(e.status) ? Number(e.paidAmount != null ? e.paidAmount : e.amount || 0) : 0;
+      return `<tr${off ? ' style="text-decoration:line-through;color:#999"' : ''}><td>${esc(fmtDate(e.expenseDate))}</td><td>${esc(expTitle(e))}${(e.items || []).length ? `<div class="muted">${esc(e.items.map((i) => i.itemName).join(', '))}</div>` : ''}</td><td>${esc((STATUS[e.status] || {}).label || e.status)}</td><td class="r">${money(e.amount)}</td><td class="r">${money(paid)}</td><td class="r">${money(off ? 0 : Math.max(0, Number(e.amount || 0) - paid))}</td></tr>`;
+    })
+    .join('');
+  return `<html><head><meta charset="utf-8"><style>
+  body{font-family:Helvetica,Arial;color:#1A1F1C;padding:24px;font-size:12px}h1{font-size:20px;margin:0}.muted{color:#6B7570;font-size:11px}
+  table{width:100%;border-collapse:collapse;margin-top:14px}th,td{border-bottom:1px solid #E3E7E4;padding:7px 6px;text-align:left;vertical-align:top}th{background:#F1F5F2}.r{text-align:right}
+  .tiles{display:flex;gap:10px;margin-top:14px}.tile{flex:1;border:1px solid #E3E7E4;border-radius:10px;padding:10px}.tile b{font-size:16px;display:block}
+  </style></head><body>
+  <h1>${esc(vendorName)}</h1><div class="muted">Statement for ${esc(ev.name)} · ${t.count} expense${t.count === 1 ? '' : 's'}${preparedBy ? ' · prepared by ' + esc(preparedBy) : ''} · ${esc(fmtDate(new Date().toISOString().slice(0, 10)))}</div>
+  <div class="tiles"><div class="tile"><span class="muted">Total</span><b>${money(t.total)}</b></div><div class="tile"><span class="muted">Paid</span><b style="color:#1B7F5A">${money(t.paid)}</b></div><div class="tile"><span class="muted">Pending</span><b style="color:${t.pending > 0.5 ? '#C62828' : '#1B7F5A'}">${money(t.pending)}</b></div></div>
+  ${t.waiting ? `<p class="muted">${money(t.waiting)} more is waiting for approval and not counted above.</p>` : ''}
+  <table><tr><th>Date</th><th>Expense</th><th>Status</th><th class="r">Amount</th><th class="r">Paid</th><th class="r">Pending</th></tr>${rows}
+  <tr><th colspan="3">Total</th><th class="r">${money(t.total)}</th><th class="r">${money(t.paid)}</th><th class="r">${money(t.pending)}</th></tr></table>
+  </body></html>`;
+}
+export async function shareVendorStatement(ev, vendorName, list, opts = {}) {
+  const { uri } = await Print.printToFileAsync({ html: vendorStatementHtml(ev, vendorName, list, opts) });
+  const safe = `${ev.name}_${vendorName}`.replace(/[^A-Za-z0-9 _-]/g, '').trim().replace(/\s+/g, '_') || 'Statement';
+  let target = uri;
+  try {
+    target = `${FileSystem.cacheDirectory}${safe}_statement.pdf`;
+    await FileSystem.deleteAsync(target, { idempotent: true });
+    await FileSystem.moveAsync({ from: uri, to: target });
+  } catch (err) {
+    target = uri;
+  }
+  if (!(await Sharing.isAvailableAsync())) throw new Error('Sharing is not available on this device.');
+  await Sharing.shareAsync(target, { mimeType: 'application/pdf', dialogTitle: `${vendorName} statement`, UTI: 'com.adobe.pdf' });
+}

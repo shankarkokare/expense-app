@@ -89,7 +89,7 @@ function Bubble({ e, phone, uid, onOpen }) {
           <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 10 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: e.status === 'info_requested' ? '#EAF1FD' : colors.primary, borderRadius: 11, paddingHorizontal: 12, paddingVertical: 6 }}>
               <Ionicons name={e.status === 'info_requested' ? 'chatbubble-ellipses' : 'checkmark'} size={13} color={e.status === 'info_requested' ? '#2D6CDF' : '#fff'} style={{ marginRight: 5 }} />
-              <Text style={{ color: e.status === 'info_requested' ? '#2D6CDF' : '#fff', fontWeight: '800', fontSize: 12 }}>{e.status === 'review' ? 'Review & settle' : e.status === 'info_requested' ? 'See reply' : 'Approve'}</Text>
+              <Text style={{ color: e.status === 'info_requested' ? '#2D6CDF' : '#fff', fontWeight: '800', fontSize: 12 }}>{e.editRequest ? 'Approve edit' : e.status === 'review' ? 'Review & settle' : e.status === 'info_requested' ? 'See reply' : 'Approve'}</Text>
             </View>
             <View style={{ flex: 1 }} />
             <View style={{ backgroundColor: st.bg, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3 }}>
@@ -115,7 +115,7 @@ export default function AdminRequests({ navigation }) {
   const phoneOf = (id) => ((users || []).find((u) => u.id === id) || {}).phone;
   const open = (e) => navigation.navigate('ExpenseDetail', { id: e.id });
   const waiting = expenses
-    .filter((e) => WAITING.includes(e.status))
+    .filter((e) => WAITING.includes(e.status) || e.editRequest)
     .sort((a, b) => (toDate(b.createdAt) || 0) - (toDate(a.createdAt) || 0));
   const waitTotal = waiting.reduce((t, e) => t + Number((e.status === 'review' ? e.paidAmount : e.amount) || 0), 0);
 
@@ -127,7 +127,7 @@ export default function AdminRequests({ navigation }) {
     groups[groups.length - 1].items.push(e);
   });
 
-  const done = expenses.filter((e) => !WAITING.includes(e.status) && (status === 'all' || e.status === status) && (cat === 'all' || e.category === cat));
+  const done = expenses.filter((e) => !WAITING.includes(e.status) && !e.editRequest && (status === 'all' || e.status === status) && (cat === 'all' || e.category === cat));
 
   return (
     <View style={{ flex: 1 }}>

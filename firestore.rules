@@ -223,6 +223,40 @@ service cloud.firestore {
           && vendorOk(request.resource.data);
       }
 
+      // the requester, the supervisor who raised it, or the supervisor it is assigned to
+      function ownerEditable() {
+        return isOwner() || (isSupervisor() && resource.data.get('supervisorId', null) == request.auth.uid);
+      }
+      // Full edit (everything): admin any time; owner directly until the admin approves it
+      function fullEdit() {
+        return (isAdmin() || (ownerEditable() && resource.data.status in ['pending', 'info_requested']))
+          && resource.data.status != 'cancelled'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+               'title', 'description', 'expenseDate', 'vendorId', 'vendorName', 'amount', 'amountPending', 'items', 'fertilizerName',
+               'cropIds', 'cropId', 'cropName', 'farmIds', 'farmId', 'farmName', 'editedBy', 'editedAt', 'updatedAt', 'history',
+               'category', 'subType', 'subTypeLabel', 'childId', 'childName', 'personId', 'personName', 'fertilizerId',
+               'eventId', 'eventName', 'eventViewers', 'status', 'editRequest'])
+          // only the admin moves paid <-> part paid when the amount changes; only the admin clears an edit request
+          && (request.resource.data.status == resource.data.status
+              || (isAdmin() && resource.data.status in ['paid', 'partial'] && request.resource.data.status in ['paid', 'partial']))
+          && (isAdmin() || request.resource.data.get('editRequest', null) == resource.data.get('editRequest', null))
+          && amountOk(request.resource.data)
+          && validCategory(request.resource.data)
+          && request.resource.data.get('items', []).size() <= 100
+          && vendorOk(request.resource.data)
+          && (request.resource.data.get('eventId', null) == resource.data.get('eventId', null)
+              || request.resource.data.get('eventId', null) == null
+              || (eventAllowed(request.resource.data)
+                  && (isAdmin() || request.resource.data.get('eventViewers', []) == get(evPath(request.resource.data.eventId)).data.get('expenseViewers', []))))
+          && cropOk(request.resource.data);
+      }
+      // After approval the owner only proposes a change (or withdraws it); the admin approves it
+      function editRequestOnly() {
+        return ownerEditable()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['editRequest', 'updatedAt', 'history'])
+          && (request.resource.data.editRequest == null || request.resource.data.editRequest.by == request.auth.uid);
+      }
+
       // Admin changes the expense type (and its expense-for / child / person; event; crop link removed when leaving Farm)
       function categoryOnly() {
         return isAdmin()
@@ -239,7 +273,7 @@ service cloud.firestore {
         return isAdmin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['eventViewers']);
       }
 
-      allow update: if billsOnly() || eventLinkOnly() || viewersOnly() || editOnly() || categoryOnly() || (coreUnchanged() && (
+      allow update: if billsOnly() || eventLinkOnly() || viewersOnly() || editOnly() || categoryOnly() || fullEdit() || editRequestOnly() || (coreUnchanged() && (
         (isAdmin() && (
             // approve & assign: settlement must be pre-fund or post-fund
             ((move('pending', 'approved') || move('info_requested', 'approved'))

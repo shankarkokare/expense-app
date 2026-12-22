@@ -11,7 +11,7 @@ import Select from '../../components/Select';
 import DateField from '../../components/DateField';
 import { colors, FUND_TYPES_DEFAULT, MONTHS, CATEGORIES } from '../../theme';
 import { money, fmtDate, todayISO, isISODate } from '../../utils/format';
-import { PAY_MODES, sortEntries, receivedBalances, receivedSummary, receivedTitle } from '../../utils/moneyBooks';
+import { PAY_MODES, sortEntries, receivedBalances, receivedSummary, receivedTitle, isIncome, isBorrowedFund } from '../../utils/moneyBooks';
 import PdfButton from '../../components/PdfButton';
 import { receivedDoc } from '../../utils/moneyPdf';
 
@@ -35,7 +35,9 @@ function Tile({ label, value, color, sub }) {
 // personal-expense payments and expenses that chose it as their source of funds
 export default function ReceivedFunds({ profile }) {
   const navigation = useNavigation();
-  const received = useReceivedFunds(profile);
+  const allReceived = useReceivedFunds(profile);
+  const received = allReceived ? allReceived.filter(isIncome) : null;
+  const borrowed = allReceived ? allReceived.filter(isBorrowedFund) : [];
   const payments = useMoneyEntries(profile, 'personal');
   const uses = useFundUses();
   const masters = useMasterItems();
@@ -148,6 +150,21 @@ export default function ReceivedFunds({ profile }) {
         keyExtractor={(t) => t.label}
         renderItem={(t) => <Tile {...t} />}
       />
+      {borrowed.length ? (() => {
+        const bs = receivedSummary(borrowed, payments, uses);
+        return (
+          <TouchableOpacity activeOpacity={0.85} onPress={() => navigation.navigate('MoneySection', { section: 'borrowed' })}>
+            <Card style={{ backgroundColor: '#FFF8E1', flexDirection: 'row', alignItems: 'center' }}>
+              <Ionicons name="hand-left-outline" size={22} color="#E65100" style={{ marginRight: 10 }} />
+              <View style={{ flex: 1 }}>
+                <Text style={{ color: '#E65100', fontWeight: '800' }}>Borrowed money (not income): {money(bs.total)}</Text>
+                <Text style={{ color: colors.muted, fontSize: 12 }}>{money(bs.balance)} still available to pay expenses from · {borrowed.length} loan{borrowed.length === 1 ? '' : 's'}</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+            </Card>
+          </TouchableOpacity>
+        );
+      })() : null}
 
       {adding ? (
         <Card style={{ padding: 16 }}>
