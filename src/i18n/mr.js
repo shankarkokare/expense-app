@@ -218,7 +218,7 @@ export default {
  "and others (all copies change)": "आणि इतर (सर्व प्रती बदलतात)",
  "and review approvals": "आणि मंजुरी तपासा",
  "Another shop (type the name)": "दुसरे दुकान (नाव टाइप करा)",
- "Answer": "उत्तर",
+ "Answer": "उत्तर द्या",
  "Answer the admin's question": "ॲडमिनच्या प्रश्नाचे उत्तर द्या",
  "Any details to add? Say them, or say no.": "आणखी काही तपशील? सांगा, किंवा नाही म्हणा.",
  "Any time": "कधीही",
@@ -912,7 +912,7 @@ export default {
  "First EMI date *": "पहिल्या EMI ची तारीख *",
  "First sync looks back 30 days.": "पहिले सिंक मागील 30 दिवस पाहते.",
  "First-time setup: Create Admin": "पहिला सेटअप: ॲडमिन तयार करा",
- "Flip": "उलटा",
+ "Flip": "कॅमेरा फिरवा",
  "Flood / natural risk": "पूर / नैसर्गिक धोका",
  "Food": "जेवण",
  "For": "साठी",
@@ -1265,7 +1265,7 @@ export default {
  "Most on": "सर्वात जास्त",
  "MPIN set": "MPIN सेट झाला",
  "Must be at least 6 characters.": "किमान 6 अक्षरे असावीत.",
- "Mute": "आवाज बंद",
+ "Mute": "म्यूट",
  "My advance fund": "माझा ॲडव्हान्स निधी",
  "My bank transactions": "माझे बँक व्यवहार",
  "My expenses ({0})": "माझे खर्च ({0})",
@@ -2556,5 +2556,6 @@ export default {
  "Nothing here.": "येथे काहीही नाही.",
  "Search to see more.": "अधिक पाहण्यासाठी शोधा.",
  "To translate ({0})": "भाषांतर करायचे ({0})",
- "Typed ({0})": "टाइप केलेले ({0})"
+ "Typed ({0})": "टाइप केलेले ({0})",
+ "Speaker": "स्पीकर"
 };

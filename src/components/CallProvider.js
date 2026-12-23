@@ -7,6 +7,86 @@ import { RTCPeerConnection, RTCIceCandidate, RTCSessionDescription, RTCView, med
 import { ICE_SERVERS, RING_SECONDS, newCallRef, startCallDoc, setCallStatus, answerCall, watchCall, addCandidate, watchCandidates, watchIncoming } from '../services/calls';
 import { colors } from '../theme';
 
+// Phone-call audio: tells Android this is a call (echo cancelling, call volume, earpiece / speaker, screen off near the ear)
+let InCall = null;
+try {
+  InCall = require('react-native-incall-manager').default;
+} catch (e) {
+  InCall = null;
+}
+const callAudio = {
+  available: () => !!(InCall && InCall.start),
+  start(video) {
+    try {
+      InCall.start({ media: video ? 'video' : 'audio', auto: false });
+      InCall.setKeepScreenOn(true);
+      InCall.setForceSpeakerphoneOn(!!video);
+    } catch (e) {}
+  },
+  speaker(on) {
+    try {
+      InCall.setForceSpeakerphoneOn(!!on);
+    } catch (e) {}
+  },
+  stop() {
+    try {
+      InCall.setForceSpeakerphoneOn(false);
+      InCall.stop();
+    } catch (e) {}
+  },
+};
+// clear voice: echo cancelling, noise suppression and automatic volume on the microphone
+const AUDIO = {
+  echoCancellation: true,
+  noiseSuppression: true,
+  autoGainControl: true,
+  googEchoCancellation: true,
+  googNoiseSuppression: true,
+  googAutoGainControl: true,
+  googHighpassFilter: true,
+  googTypingNoiseDetection: true,
+};
+// Opus voice codec at wide-band quality (64 kbps), with protection against lost packets
+function tuneOpus(desc) {
+  try {
+    const m = desc.sdp.match(/a=rtpmap:(\d+) opus\/48000[^\r\n]*/i);
+    if (!m) return desc;
+    const pt = m[1];
+    const want = { minptime: '10', useinbandfec: '1', usedtx: '0', stereo: '0', 'sprop-stereo': '0', maxaveragebitrate: '64000', maxplaybackrate: '48000' };
+    const re = new RegExp(`a=fmtp:${pt} ([^\\r\\n]*)`);
+    let sdp = desc.sdp;
+    if (re.test(sdp)) {
+      sdp = sdp.replace(re, (x, params) => {
+        const kv = {};
+        params.split(';').forEach((p) => {
+          const [k, v] = p.split('=');
+          if (k && k.trim()) kv[k.trim()] = (v || '').trim();
+        });
+        Object.assign(kv, want);
+        return `a=fmtp:${pt} ` + Object.entries(kv).map(([k, v]) => `${k}=${v}`).join(';');
+      });
+    } else {
+      sdp = sdp.replace(m[0], `${m[0]}\r\na=fmtp:${pt} ` + Object.entries(want).map(([k, v]) => `${k}=${v}`).join(';'));
+    }
+    return { type: desc.type, sdp };
+  } catch (e) {
+    return desc;
+  }
+}
+async function boostAudioSender(p) {
+  try {
+    for (const sn of p.getSenders()) {
+      if (!sn.track || sn.track.kind !== 'audio' || !sn.getParameters) continue;
+      const prm = sn.getParameters();
+      if (!prm.encodings || !prm.encodings.length) prm.encodings = [{}];
+      prm.encodings[0].maxBitrate = 64000;
+      prm.encodings[0].networkPriority = 'high';
+      prm.encodings[0].priority = 'high';
+      await sn.setParameters(prm);
+    }
+  } catch (e) {}
+}
+
 const CallCtx = createContext({ startCall: () => {} });
 export const useCalls = () => useContext(CallCtx);
 
@@ -34,6 +114,7 @@ export default function CallProvider({ profile, children }) {
   const [local, setLocal] = useState(null);
   const [remote, setRemote] = useState(null);
   const [muted, setMuted] = useState(false);
+  const [speaker, setSpeaker] = useState(false);
   const [camOff, setCamOff] = useState(false);
   const [secs, setSecs] = useState(0);
   const pc = useRef(null);
@@ -78,6 +159,8 @@ export default function CallProvider({ profile, children }) {
     setLocal(null);
     setRemote(null);
     setMuted(false);
+    setSpeaker(false);
+    callAudio.stop();
     setCamOff(false);
     setSecs(0);
     busy.current = false;
@@ -90,6 +173,8 @@ export default function CallProvider({ profile, children }) {
     p.addEventListener('track', (e) => e.streams && e.streams[0] && setRemote(e.streams[0]));
     p.addEventListener('connectionstatechange', () => {
       if (p.connectionState === 'connected') {
+        boostAudioSender(p);
+        setSpeaker((sp) => (callAudio.speaker(sp), sp));
         setCall((c) => (c ? { ...c, status: 'connected' } : c));
         clearInterval(tick.current);
         tick.current = setInterval(() => setSecs((s) => s + 1), 1000);
@@ -107,7 +192,10 @@ export default function CallProvider({ profile, children }) {
   };
 
   const getMedia = async (video) => {
-    const s = await mediaDevices.getUserMedia({ audio: true, video: video ? { facingMode: 'user', frameRate: 24, width: 640, height: 480 } : false });
+    const s = await mediaDevices.getUserMedia({ audio: AUDIO, video: video ? { facingMode: 'user', frameRate: 24, width: 640, height: 480 } : false });
+    // voice calls start on the earpiece (like a phone call), video calls on the speaker
+    callAudio.start(video);
+    setSpeaker(!!video);
     localRef.current = s;
     setLocal(s);
     return s;
@@ -125,7 +213,7 @@ export default function CallProvider({ profile, children }) {
       // the call document must exist before the network addresses are written under it
       const ref = newCallRef();
       const p = newPeer(ref.id, 'callerCandidates', 'calleeCandidates', stream);
-      const o = await p.createOffer();
+      const o = tuneOpus(await p.createOffer());
       await startCallDoc(ref, profile, peer, type, o);
       await p.setLocalDescription(o);
       setCall({ id: ref.id, peer, type, role: 'caller', status: 'ringing' });
@@ -162,7 +250,7 @@ export default function CallProvider({ profile, children }) {
       const p = newPeer(c.id, 'calleeCandidates', 'callerCandidates', stream);
       await p.setRemoteDescription(new RTCSessionDescription(c.offer));
       p.flushCandidates();
-      const a = await p.createAnswer();
+      const a = tuneOpus(await p.createAnswer());
       await p.setLocalDescription(a);
       await answerCall(c.id, a);
       setCall({ id: c.id, peer: { id: c.from, name: c.fromName }, type: c.type, role: 'callee', status: 'connecting' });
@@ -206,6 +294,10 @@ export default function CallProvider({ profile, children }) {
   const toggleMute = () => {
     local && local.getAudioTracks().forEach((t) => (t.enabled = muted));
     setMuted(!muted);
+  };
+  const toggleSpeaker = () => {
+    callAudio.speaker(!speaker);
+    setSpeaker(!speaker);
   };
   const toggleCam = () => {
     local && local.getVideoTracks().forEach((t) => (t.enabled = camOff));
@@ -285,6 +377,7 @@ export default function CallProvider({ profile, children }) {
           <View style={{ flex: 1 }} />
           <View style={{ flexDirection: 'row', justifyContent: 'space-evenly', alignItems: 'flex-end', paddingBottom: insets.bottom + 40, paddingHorizontal: 10 }}>
             <Btn icon={muted ? 'mic-off' : 'mic'} on={muted} onPress={toggleMute} label={muted ? 'Unmute' : 'Mute'} />
+            {callAudio.available() ? <Btn icon={speaker ? 'volume-high' : 'ear'} on={speaker} onPress={toggleSpeaker} label={speaker ? 'Speaker' : 'Phone'} /> : null}
             {isVideo ? <Btn icon={camOff ? 'videocam-off' : 'videocam'} on={camOff} onPress={toggleCam} label="Camera" /> : null}
             {isVideo ? <Btn icon="camera-reverse" onPress={flip} label="Flip" /> : null}
             <Btn icon="call" red onPress={() => finish('ended')} />
