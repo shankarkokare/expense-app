@@ -2557,5 +2557,7 @@ export default {
  "Search to see more.": "अधिक पाहण्यासाठी शोधा.",
  "To translate ({0})": "भाषांतर करायचे ({0})",
  "Typed ({0})": "टाइप केलेले ({0})",
- "Speaker": "स्पीकर"
+ "Speaker": "स्पीकर",
+ "Speak your expense": "बोलून खर्च सांगा",
+ "Farm, home, event or personal — by voice or pictures": "शेती, घर, कार्यक्रम किंवा वैयक्तिक — बोलून किंवा चित्रांवर टॅप करून"
 };

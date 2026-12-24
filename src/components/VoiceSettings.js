@@ -48,7 +48,7 @@ export default function VoiceSettings({ profile }) {
         }}
         scroll={false}
       />
-      <Button small icon="mic-outline" title="Start voice assistant" onPress={openAssistant} style={{ alignSelf: 'flex-start' }} />
+      {profile.role !== 'user' ? <Button small icon="mic-outline" title="Start voice assistant" onPress={openAssistant} style={{ alignSelf: 'flex-start' }} /> : null}
       {lang === 'mr' && !mrVoice && Platform.OS === 'android' ? (
         <Text style={{ color: colors.warning, fontSize: 12, marginTop: 10 }} onPress={() => Linking.sendIntent('com.android.settings.TTS_SETTINGS').catch(() => {})}>
           No Marathi voice found on this phone, so it may sound wrong. Install it: Settings → Text-to-speech → Speech Recognition & Synthesis from Google → Install voice data → मराठी. (Tap here to open)

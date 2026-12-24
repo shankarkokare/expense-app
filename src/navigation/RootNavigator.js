@@ -73,6 +73,7 @@ import BankTxnReview from '../screens/bank/BankTxnReview';
 import { useAutoSmsSync } from '../services/sms';
 import EmiReminder from '../components/EmiReminder';
 import VoiceAssistant from '../components/VoiceAssistant';
+import SimpleExpense from '../screens/user/SimpleExpense';
 import MoreScreen from '../screens/common/MoreScreen';
 import { useExpenses } from '../hooks';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -178,7 +179,7 @@ export default function RootNavigator() {
     <CallProvider profile={profile}>
       <SmsAutoSync profile={profile} />
       <EmiReminder profile={profile} />
-      <VoiceAssistant profile={profile} />
+      {profile.role !== 'user' ? <VoiceAssistant profile={profile} /> : null}
       <ReminderAlert profile={profile} />
       <AppLock profile={profile} />
       {profile.role === 'admin' ? <ExpenseKeyBackfill profile={profile} /> : null}
@@ -196,6 +197,7 @@ export default function RootNavigator() {
       <Stack.Screen name="Bank" component={BankScreen} options={{ title: 'Bank SMS Transactions' }} />
       <Stack.Screen name="LoanForm" component={LoanForm} options={({ route }) => ({ title: route.params?.loan ? 'Edit Entry' : 'Lend / Borrow Entry' })} />
       <Stack.Screen name="LoanDetail" component={LoanDetail} options={{ title: 'Entry' }} />
+      <Stack.Screen name="SimpleExpense" component={SimpleExpense} options={{ headerShown: false }} />
       <Stack.Screen name="NewRequest" component={NewRequest} options={({ route }) => ({ title: route.params?.eventId ? 'Add Event Expense' : 'New Expense Request' })} />
       <Stack.Screen name="EventDetail" component={EventDetail} options={{ title: 'Event' }} />
       <Stack.Screen name="EventManage" component={EventManage} options={{ title: 'Event management' }} />

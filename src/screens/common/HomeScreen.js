@@ -15,6 +15,7 @@ import { colors } from '../../theme';
 import { money, moneyShort, spentAmount, expDate } from '../../utils/format';
 import { goTo } from '../../navigation/navRef';
 import { canInvest, canLoans } from '../../utils/access';
+import SimpleHome from '../user/SimpleHome';
 
 const COUNTED = ['approved', 'processing', 'partial', 'review', 'processed', 'settled', 'paid'];
 const ROLE = { admin: 'Admin', supervisor: 'Supervisor', user: 'Member' };
@@ -117,7 +118,13 @@ const sign = (n) => (n == null ? '' : `${n >= 0 ? '+' : ''}${n}% vs last month`)
 const ym = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 
 // Landing page: green greeting, this month's figures (swipe), quick actions. No bottom bar.
-export default function HomeScreen({ navigation }) {
+// Users get the simple voice-first home; supervisors and admin the full one
+export default function HomeScreen(props) {
+  const { profile } = useAuth();
+  return profile && profile.role === 'user' ? <SimpleHome {...props} /> : <FullHome {...props} />;
+}
+
+function FullHome({ navigation }) {
   const { profile } = useAuth();
   const insets = useSafeAreaInsets();
   const { width, isTablet } = useLayout();
@@ -225,6 +232,18 @@ export default function HomeScreen({ navigation }) {
       <Screen>
         <View style={{ paddingTop: 8, paddingHorizontal: 4 }}>
           <Hero profile={profile} onProfile={() => go('Profile')} />
+          {isSup ? (
+            <TouchableOpacity activeOpacity={0.85} onPress={() => go('SimpleExpense')} style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderRadius: 20, padding: 12, marginTop: -8, marginBottom: 16, elevation: 2 }}>
+              <View style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', marginRight: 12 }}>
+                <Ionicons name="mic" size={24} color="#fff" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontWeight: '800', color: colors.text, fontSize: 15 }}>Speak your expense</Text>
+                <Text style={{ fontSize: 12, color: colors.muted }}>Farm, home, event or personal — by voice or pictures</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+            </TouchableOpacity>
+          ) : null}
 
           {!isAdmin && adminContact ? (
             <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderRadius: 20, padding: 12, marginTop: -8, marginBottom: 22, shadowColor: '#0B3D2A', shadowOpacity: 0.06, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 2 }}>
