@@ -96,7 +96,7 @@ function lev(a, b) {
     for (let j = 1; j <= n; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
   return d[m][n];
 }
-function sim(text, word) {
+export function sim(text, word) {
   const t = norm(text);
   const w = norm(word);
   if (!t || !w) return 0;

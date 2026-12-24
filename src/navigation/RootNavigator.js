@@ -74,6 +74,8 @@ import { useAutoSmsSync } from '../services/sms';
 import EmiReminder from '../components/EmiReminder';
 import VoiceAssistant from '../components/VoiceAssistant';
 import SimpleExpense from '../screens/user/SimpleExpense';
+import SpeechEvents from '../components/SpeechEvents';
+import AutoNames from '../components/AutoNames';
 import MoreScreen from '../screens/common/MoreScreen';
 import { useExpenses } from '../hooks';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -179,6 +181,8 @@ export default function RootNavigator() {
     <CallProvider profile={profile}>
       <SmsAutoSync profile={profile} />
       <EmiReminder profile={profile} />
+      <SpeechEvents />
+      <AutoNames />
       {profile.role !== 'user' ? <VoiceAssistant profile={profile} /> : null}
       <ReminderAlert profile={profile} />
       <AppLock profile={profile} />

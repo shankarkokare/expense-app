@@ -67,15 +67,11 @@ export default function VoiceAssistant({ profile }) {
   listsRef.current = lists;
   const ready = !!(expenses && bankTxns && settlements && fundTxns && vendors && (profile.role !== 'admin' || users));
 
-  // recognition events → services/voice
-  useSpeechRecognitionEvent('start', () => recognitionEvents.start());
+  // (recognition events reach services/voice through <SpeechEvents />, mounted for every role)
   useSpeechRecognitionEvent('result', (e) => {
     const t = e.results && e.results[0] ? e.results[0].transcript : '';
     if (t) setHeard(t);
-    recognitionEvents.result(e);
   });
-  useSpeechRecognitionEvent('error', (e) => recognitionEvents.error(e));
-  useSpeechRecognitionEvent('end', () => recognitionEvents.end());
 
   const answer = (v) => {
     const r = tap.current;

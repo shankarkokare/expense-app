@@ -5,11 +5,11 @@ import { View, Alert, TouchableOpacity, Text as RNText } from 'react-native';
 import { Text } from '../../i18n/Text';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../context/AuthContext';
-import { useExpenses, useEvents, useMasterItems, useTranslations } from '../../hooks';
+import { useExpenses, useEvents, useMasterItems, useTranslations, useFarms, useCrops } from '../../hooks';
 import { saveTranslation, removeTranslation } from '../../services/db';
 import { Screen, Card, Input, Button, Chips, Loader, Empty } from '../../components/ui';
 import { colors } from '../../theme';
-import { wordByWord } from '../../i18n';
+import { wordByWord, latinToDev } from '../../i18n';
 import MR from '../../i18n/mr';
 
 // lists that hold people / shop / share names: never translated
@@ -21,6 +21,8 @@ export default function MarathiNames() {
   const events = useEvents(profile);
   const masters = useMasterItems();
   const tr = useTranslations();
+  const farms = useFarms();
+  const crops = useCrops();
   const [filter, setFilter] = useState('todo');
   const [q, setQ] = useState('');
   const [edit, setEdit] = useState({});
@@ -44,11 +46,14 @@ export default function MarathiNames() {
     });
     (events || []).forEach((e) => add(e.name, 'Event'));
     (masters || []).filter((x) => !SKIP_LISTS.includes(x.list)).forEach((x) => add(x.name, 'Dropdown'));
+    (farms || []).forEach((x) => add(x.name, 'Farm'));
+    (crops || []).forEach((x) => add(x.cropName, 'Crop'));
     return [...m.entries()].map(([k, x]) => {
-      const auto = MR[x.name] || wordByWord(x.name);
+      const place = x.where.has('Farm');
+      const auto = MR[x.name] || wordByWord(x.name) || (place ? latinToDev(x.name) : null);
       return { key: k, ...x, where: [...x.where].join(', '), auto, mine: custom[k] || '' };
     });
-  }, [expenses, events, masters, tr]);
+  }, [expenses, events, masters, tr, farms, crops]);
 
   if (!expenses || !events || !masters || tr === null) return <Loader />;
   const todo = names.filter((n) => !n.mine && !n.auto);

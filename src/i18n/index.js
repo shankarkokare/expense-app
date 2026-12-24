@@ -60,6 +60,49 @@ export function setCustomNames(map) {
   cache.clear();
 }
 export const customNames = () => CUSTOM;
+// names of farms and crops written in English letters, spelt in Marathi: "Kholag" → "खोलग" (used when nothing better is known)
+let AUTO = {};
+export function setAutoNames(names) {
+  const next = {};
+  (names || []).forEach((n) => {
+    const k = String(n || '').trim().toLowerCase();
+    if (k && /[a-z]/.test(k)) next[k] = latinToDev(n);
+  });
+  AUTO = next;
+  cache.clear();
+}
+const LC = [['ksh', 'क्ष'], ['chh', 'छ'], ['kh', 'ख'], ['gh', 'घ'], ['ch', 'च'], ['jh', 'झ'], ['th', 'थ'], ['dh', 'ध'], ['ph', 'फ'], ['bh', 'भ'], ['sh', 'श'], ['ll', 'ळ'], ['k', 'क'], ['g', 'ग'], ['c', 'क'], ['j', 'ज'], ['t', 'त'], ['d', 'द'], ['n', 'न'], ['p', 'प'], ['b', 'ब'], ['m', 'म'], ['y', 'य'], ['r', 'र'], ['l', 'ल'], ['v', 'व'], ['w', 'व'], ['s', 'स'], ['h', 'ह'], ['f', 'फ'], ['z', 'झ'], ['q', 'क'], ['x', 'क्स']];
+const LV = [['aa', 'आ', 'ा'], ['ai', 'ऐ', 'ै'], ['au', 'औ', 'ौ'], ['ee', 'ई', 'ी'], ['oo', 'ऊ', 'ू'], ['a', 'अ', ''], ['i', 'इ', 'ि'], ['u', 'उ', 'ु'], ['e', 'ए', 'े'], ['o', 'ओ', 'ो']];
+export function latinToDev(s) {
+  return String(s || '').replace(/[A-Za-z]+/g, (word) => {
+    const w = word.toLowerCase();
+    let out = '';
+    let i = 0;
+    while (i < w.length) {
+      const c = LC.find(([k]) => w.startsWith(k, i));
+      if (c) {
+        out += c[1];
+        i += c[0].length;
+        const v = LV.find(([k]) => w.startsWith(k, i));
+        if (v) {
+          const end = i + v[0].length >= w.length;
+          out += end && v[0] === 'a' && w.length > 2 ? 'ा' : end && v[0] === 'i' ? 'ी' : v[2];
+          i += v[0].length;
+        } else if (i < w.length && LC.some(([k]) => w.startsWith(k, i))) out += '्';
+        continue;
+      }
+      const v = LV.find(([k]) => w.startsWith(k, i));
+      if (v) {
+        out += v[1];
+        i += v[0].length;
+        continue;
+      }
+      out += w[i];
+      i += 1;
+    }
+    return out;
+  });
+}
 // a name translated word by word (only when every word is known): "Natural sand" → "नैसर्गिक वाळू"
 export function wordByWord(s) {
   const parts = s.split(/(\s+|[,()/+]|-(?=\s)|\d+(?:\.\d+)?)/).filter((x) => x != null && x !== '');
@@ -95,6 +138,12 @@ function lookup(s, depth) {
       return MR[p.k].replace(/\{(\d+)\}/g, (x, n) => (vals[n] != null ? vals[n] : x));
     }
   }
+  // "Varacha mala (FARM-02)": the name in Marathi, the code as it is
+  const pm = s.match(/^(.+?) \(([^()]+)\)$/);
+  if (pm) {
+    const n = trText(pm[1], depth + 1);
+    if (n !== pm[1]) return `${n} (${pm[2]})`;
+  }
   // "Invested · ₹500 · Shankar": translate each part
   for (const sep of [' · ', ' — ', ' - ', ': ', ', ', ' / ', ' • ']) {
     if (s.includes(sep)) {
@@ -111,7 +160,11 @@ function lookup(s, depth) {
   }
   DATE_RE.lastIndex = 0;
   // names people typed: word by word when every word is known
-  if (s.length <= 60) return wordByWord(s);
+  if (s.length <= 60) {
+    const w = wordByWord(s);
+    if (w) return w;
+  }
+  if (AUTO[low] != null) return AUTO[low];
   return null;
 }
 // translate one piece of text (keeps leading / trailing spaces); English: unchanged
