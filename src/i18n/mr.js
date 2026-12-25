@@ -2559,5 +2559,10 @@ export default {
  "Typed ({0})": "टाइप केलेले ({0})",
  "Speaker": "स्पीकर",
  "Speak your expense": "बोलून खर्च सांगा",
- "Farm, home, event or personal — by voice or pictures": "शेती, घर, कार्यक्रम किंवा वैयक्तिक — बोलून किंवा चित्रांवर टॅप करून"
+ "Farm, home, event or personal — by voice or pictures": "शेती, घर, कार्यक्रम किंवा वैयक्तिक — बोलून किंवा चित्रांवर टॅप करून",
+ "Share screen": "स्क्रीन शेअर",
+ "Stop share": "शेअर थांबवा",
+ "You are sharing your screen": "तुम्ही तुमची स्क्रीन शेअर करत आहात",
+ "{0} is sharing their screen": "{0} त्यांची स्क्रीन शेअर करत आहेत",
+ "Screen sharing works on calls started with this version of the app. Please call again.": "स्क्रीन शेअर या नवीन आवृत्तीतून सुरू केलेल्या कॉलमध्येच चालते. कृपया पुन्हा कॉल करा."
 };

@@ -73,7 +73,7 @@ export default function SimpleExpense({ navigation, route }) {
 
   // how the details are entered (same as the form)
   const cfg = f.category ? itemConfig(f.category, f.category === 'farm' ? f.subType : f.subType || null, lists, { eventType: f.event ? f.event.type : null }) : { mode: 'item', options: [] };
-  const lineMode = cfg.mode; // item | labour | pumps | goods | goodsQty | text | amount
+  const lineMode = f.category === 'other' ? 'free' : cfg.mode; // item | labour | pumps | goods | goodsQty | text | amount | free (Other)
   const pickOpts = (cfg.options || []).map((o) => ({ key: o.key, label: mrName(o.label), emoji: f.subType === 'fertilizer' ? '🧪' : f.subType === 'insecticide' ? '🐛' : itemEmoji(o.label), words: [o.label, mrName(o.label)], raw: o }));
   const total = r2((f.lines || []).reduce((t, l) => t + lineAmount(l), 0));
 
@@ -86,6 +86,10 @@ export default function SimpleExpense({ navigation, route }) {
       if (!f.subType) return 'work';
     } else if (f.category === 'event') {
       if (!f.event) return 'event';
+    } else if (f.category === 'other') {
+      if (!f.freeDone) return 'free';
+      if (f.bill === undefined) return 'photo';
+      return 'confirm';
     } else if (whatOpts.length && !f.subType && !f.whatOther) return 'what';
     if (lineMode === 'text' && !f.textDone) return 'text';
     if (['item', 'labour', 'pumps', 'goods', 'goodsQty'].includes(lineMode)) {
@@ -129,6 +133,7 @@ export default function SimpleExpense({ navigation, route }) {
     work: L('What work?', 'कोणते काम?'),
     event: L('Which event?', 'कोणत्या कार्यक्रमाचा?'),
     what: L('What is it for?', 'कशासाठी खर्च?'),
+    free: L('What is the expense?', 'कोणता खर्च?'),
     pick: f.subType === 'fertilizer' ? L('Which fertilizer?', 'कोणते खत?') : f.subType === 'insecticide' ? L('Which spray medicine?', 'कोणते औषध?') : L('What did you buy?', 'काय घेतले?'),
     qty: L('How many, and the rate?', 'किती आणि दर किती?'),
     labour: L("Labourer's name, days and rate per day", 'मजुराचे नाव, किती दिवस आणि रोजचा दर'),
@@ -225,6 +230,12 @@ export default function SimpleExpense({ navigation, route }) {
       if (yn === true) return { adding: true };
       if (yn === false) return { more: true };
       return null;
+    }
+    if (step === 'free') {
+      const t = (freeText(alts) || '').trim();
+      if (!t) return null;
+      const amt = /(रुपये|rupee|₹)/i.test(t) ? spokenNumber([t.split(/रुपये|rupees?|₹/i)[0].split(/\s+/).slice(-3).join(' ')]) : null;
+      return { freeName: f.freeName || t.replace(/[\d₹,.]+|रुपये|रुपया|rupees?/gi, '').trim(), ...(amt ? { freeAmount: String(amt) } : {}) };
     }
     if (step === 'text') {
       const t = freeText(alts);
@@ -351,7 +362,7 @@ export default function SimpleExpense({ navigation, route }) {
     return `${mrName(l.itemName)}${Number(l.qty) > 0 ? ` · ${l.qty} ${U(l.unit)}` : ''}${Number(l.rate) > 0 ? ` × ₹${l.rate}` : ''}`;
   };
   const summarySpoken = () =>
-    [typeLabel && typeLabel.label, f.crop && `${mrName(f.crop.cropName)} ${placeName(f.crop.farmName)}`, f.category === 'farm' && f.subTypeLabel && mrName(f.subTypeLabel), f.event && mrName(f.event.name), f.category !== 'farm' && f.subTypeLabel && mrName(f.subTypeLabel), f.desc, ...(f.lines || []).map((l) => lineText(l).replace(/[·×₹]/g, ' ')), f.asPerBill ? L('amount as per bill', 'रक्कम बिलाप्रमाणे') : rupeesText(f.amount, lang)]
+    [typeLabel && typeLabel.label, f.crop && `${mrName(f.crop.cropName)} ${placeName(f.crop.farmName)}`, f.category === 'farm' && f.subTypeLabel && mrName(f.subTypeLabel), f.event && mrName(f.event.name), f.category !== 'farm' && f.subTypeLabel && mrName(f.subTypeLabel), f.desc, f.category === 'other' ? `${f.freeName || ''} ${f.freeQty || ''}` : null, ...(f.lines || []).map((l) => lineText(l).replace(/[·×₹]/g, ' ')), f.asPerBill ? L('amount as per bill', 'रक्कम बिलाप्रमाणे') : rupeesText(f.amount, lang)]
       .filter(Boolean)
       .join('. ');
 
@@ -396,6 +407,18 @@ export default function SimpleExpense({ navigation, route }) {
         vendor: null,
         forUser: null,
       };
+      if (f.category === 'other') {
+        const q = String(f.freeQty || '').trim();
+        const qn = q.match(/^\s*([\d.]+)\s*(.*)$/);
+        Object.assign(d, {
+          title: f.freeName.trim(),
+          description: q ? `${L('Quantity', 'किती')}: ${q}` : '',
+          items: [{ itemName: f.freeName.trim(), quantity: qn ? Number(qn[1]) : null, unit: qn ? qn[2].trim() : q, rate: null, amount: Number(d.amount) || 0, cropId: null, cropName: null, farmId: null, farmName: null }],
+          subType: null,
+          subTypeLabel: null,
+          fertilizerName: null,
+        });
+      }
       const ref = await createExpense(profile, d);
       if (f.bill) await uploadBill(ref.id, f.bill, profile).catch(() => Alert.alert(L('Bill photo', 'बिलाचा फोटो'), L('The expense was sent, but the photo did not upload. Open the expense to add it again.', 'खर्च पाठवला, पण फोटो अपलोड झाला नाही. खर्च उघडून पुन्हा जोडा.')));
       setDone(true);
@@ -409,7 +432,7 @@ export default function SimpleExpense({ navigation, route }) {
   };
 
   // ---------- pieces ----------
-  const stepNo = { type: 0, crop: 1, work: 1, event: 1, what: 1, pick: 2, qty: 2, labour: 2, pumps: 2, more: 2, text: 2, amount: 3, photo: 4, confirm: 5 }[step] || 0;
+  const stepNo = { type: 0, free: 2, crop: 1, work: 1, event: 1, what: 1, pick: 2, qty: 2, labour: 2, pumps: 2, more: 2, text: 2, amount: 3, photo: 4, confirm: 5 }[step] || 0;
   const crumbs = [typeLabel && `${typeLabel.emoji} ${typeLabel.label}`, f.crop && placeName(f.crop.farmName), f.subTypeLabel && mrName(f.subTypeLabel), f.event && mrName(f.event.name), f.lines.length ? `${f.lines.length} ${word}` : null].filter(Boolean).join(' · ');
 
   const Option = ({ o, onPress }) => (
@@ -488,6 +511,26 @@ export default function SimpleExpense({ navigation, route }) {
         </View>
       </View>
     );
+  else if (step === 'free')
+    body = (
+      <View style={{ marginTop: 14 }}>
+        <Text style={{ fontSize: 14, color: '#6B7570', fontWeight: '700', marginBottom: 4 }}>📝 {L('Expense', 'खर्च')} *</Text>
+        <TextInput value={f.freeName || ''} onChangeText={(v) => setF((s) => ({ ...s, freeName: v }))} placeholder={L('e.g. tractor repair, rope, tarpaulin', 'उदा. ट्रॅक्टर दुरुस्ती, दोरी, ताडपत्री')} style={{ backgroundColor: '#fff', borderRadius: 18, borderWidth: 2, borderColor: '#E3E8E5', padding: 12, fontSize: 18 }} />
+        <Text style={{ fontSize: 14, color: '#6B7570', fontWeight: '700', marginTop: 14, marginBottom: 4 }}>🔢 {L('Quantity', 'किती')}</Text>
+        <TextInput value={f.freeQty || ''} onChangeText={(v) => setF((s) => ({ ...s, freeQty: v }))} placeholder={L('e.g. 2 pieces, 10 metres', 'उदा. २ नग, १० मीटर')} style={{ backgroundColor: '#fff', borderRadius: 18, borderWidth: 2, borderColor: '#E3E8E5', padding: 12, fontSize: 18 }} />
+        <Text style={{ fontSize: 14, color: '#6B7570', fontWeight: '700', marginTop: 14, marginBottom: 4 }}>💰 {L('Amount (optional)', 'रक्कम (माहीत असल्यास)')}</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderRadius: 18, borderWidth: 2, borderColor: '#E3E8E5', padding: 12 }}>
+          <Text style={{ fontSize: 22, fontWeight: '800', color: '#6B7570', marginRight: 6 }}>₹</Text>
+          <TextInput value={f.freeAmount || ''} onChangeText={(v) => setF((s) => ({ ...s, freeAmount: v.replace(/[^0-9.]/g, '') }))} keyboardType="decimal-pad" placeholder="0" style={{ flex: 1, fontSize: 22, fontWeight: '800', padding: 0, color: '#1A1F1C' }} />
+        </View>
+        <BigBtn
+          primary
+          title={`${L('Next', 'पुढे')} ›`}
+          disabled={!(f.freeName || '').trim()}
+          onPress={() => tap({ freeDone: true, amount: Number(f.freeAmount) > 0 ? Number(f.freeAmount) : null, asPerBill: !(Number(f.freeAmount) > 0) })}
+        />
+      </View>
+    );
   else if (step === 'text')
     body = (
       <View style={{ marginTop: 16 }}>
@@ -523,8 +566,9 @@ export default function SimpleExpense({ navigation, route }) {
       f.subTypeLabel && [f.category === 'farm' ? FARM_WORK_EMOJI[f.subType] || '🌾' : itemEmoji(f.subTypeLabel), f.category === 'farm' ? L('Work', 'काम') : L('For', 'कशासाठी'), mrName(f.subTypeLabel), { subType: null, subTypeLabel: null, lines: [], more: false, draft: null }],
       f.event && ['🎉', L('Event', 'कार्यक्रम'), mrName(f.event.name), { event: null, lines: [], more: false }],
       f.desc && ['📝', L('Details', 'तपशील'), f.desc, { textDone: false }],
+      f.category === 'other' && ['📝', L('Expense', 'खर्च'), `${f.freeName}${f.freeQty ? ` · ${f.freeQty}` : ''}`, { freeDone: false }],
       ...f.lines.map((l, i) => [lineMode === 'labour' ? '👷' : itemEmoji(l.itemName), `${i + 1}.`, `${lineText(l)}${l.crop && f.category === 'farm' && !f.crop ? `\n→ ${mrName(l.crop.cropName)} · ${placeName(l.crop.farmName)}` : ''}`, { lines: f.lines.filter((_, j) => j !== i), more: f.lines.length > 1 }]),
-      ['💰', L('Amount', 'रक्कम'), f.asPerBill ? L('As per bill', 'बिलाप्रमाणे') : `₹${f.amount}`, { amount: null, asPerBill: false, pad: '' }],
+      ['💰', L('Amount', 'रक्कम'), f.asPerBill ? L('As per bill', 'बिलाप्रमाणे') : `₹${f.amount}`, f.category === 'other' ? { freeDone: false } : { amount: null, asPerBill: false, pad: '' }],
       ['📅', L('Day', 'दिवस'), L('Today', 'आज'), null],
       ['📷', L('Bill', 'बिल'), f.bill ? L('Photo added ✓', 'फोटो जोडला ✓') : L('No photo', 'फोटो नाही'), { bill: undefined }],
     ].filter(Boolean);

@@ -72,8 +72,8 @@ export default function SimpleHome({ navigation }) {
         </View>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', paddingHorizontal: 20 }}>
           {TYPES.map((t) => (
-            <TouchableOpacity key={t.key} activeOpacity={0.85} onPress={() => start(t.key)} style={{ width: '48%', backgroundColor: t.bg, borderRadius: 24, borderWidth: 2, borderColor: t.color + '33', alignItems: 'center', paddingVertical: 16, marginBottom: 12 }}>
-              <Text style={{ fontSize: 44 }}>{t.emoji}</Text>
+            <TouchableOpacity key={t.key} activeOpacity={0.85} onPress={() => start(t.key)} style={{ width: t.wide ? '100%' : '48%', flexDirection: t.wide ? 'row' : 'column', justifyContent: 'center', backgroundColor: t.bg, borderRadius: 24, borderWidth: 2, borderColor: t.color + '33', alignItems: 'center', paddingVertical: t.wide ? 12 : 16, marginBottom: 12 }}>
+              <Text style={{ fontSize: t.wide ? 32 : 44, marginRight: t.wide ? 10 : 0 }}>{t.emoji}</Text>
               <Text style={{ fontSize: 20, fontWeight: '800', color: t.color }}>{L(t.en, t.mr)}</Text>
             </TouchableOpacity>
           ))}

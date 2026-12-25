@@ -45,7 +45,8 @@
           "cameraPermission": "Allow My Family Manager to use your camera for video calls",
           "microphonePermission": "Allow My Family Manager to use your microphone for calls"
         }
-      ]
+      ],
+      "./plugins/withScreenShare"
     ],
     "extra": {
       "eas": {

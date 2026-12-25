@@ -3,8 +3,8 @@ import { View, TouchableOpacity, Modal, Vibration, PermissionsAndroid, Platform,
 import { Text } from '../i18n/Text';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { RTCPeerConnection, RTCIceCandidate, RTCSessionDescription, RTCView, mediaDevices } from 'react-native-webrtc';
-import { ICE_SERVERS, RING_SECONDS, newCallRef, startCallDoc, setCallStatus, answerCall, watchCall, addCandidate, watchCandidates, watchIncoming } from '../services/calls';
+import { RTCPeerConnection, RTCIceCandidate, RTCSessionDescription, RTCView, mediaDevices, MediaStream } from 'react-native-webrtc';
+import { ICE_SERVERS, RING_SECONDS, newCallRef, startCallDoc, setCallStatus, answerCall, watchCall, addCandidate, watchCandidates, watchIncoming, setSharing } from '../services/calls';
 import { colors } from '../theme';
 
 // Phone-call audio: tells Android this is a call (echo cancelling, call volume, earpiece / speaker, screen off near the ear)
@@ -113,6 +113,11 @@ export default function CallProvider({ profile, children }) {
   const [incoming, setIncoming] = useState(null);
   const [local, setLocal] = useState(null);
   const [remote, setRemote] = useState(null);
+  // screen sharing: what I share, and the other person's shared screen
+  const [sharing, setSharingOn] = useState(false);
+  const [remoteVideo, setRemoteVideo] = useState(null);
+  const [peerSharing, setPeerSharing] = useState(false);
+  const screenRef = useRef(null);
   const [muted, setMuted] = useState(false);
   const [speaker, setSpeaker] = useState(false);
   const [camOff, setCamOff] = useState(false);
@@ -158,6 +163,13 @@ export default function CallProvider({ profile, children }) {
     localRef.current = null;
     setLocal(null);
     setRemote(null);
+    setRemoteVideo(null);
+    setPeerSharing(false);
+    setSharingOn(false);
+    try {
+      screenRef.current && screenRef.current.getTracks().forEach((t) => t.stop());
+    } catch {}
+    screenRef.current = null;
     setMuted(false);
     setSpeaker(false);
     callAudio.stop();
@@ -169,8 +181,22 @@ export default function CallProvider({ profile, children }) {
   const newPeer = (id, mySide, otherSide, stream) => {
     const p = new RTCPeerConnection({ iceServers: ICE_SERVERS });
     stream.getTracks().forEach((t) => p.addTrack(t, stream));
+    // voice calls keep an empty video channel so a screen can be shared without starting over
+    if (!stream.getVideoTracks().length && mySide === 'callerCandidates') {
+      try {
+        p.addTransceiver('video', { direction: 'sendrecv' });
+      } catch (e) {}
+    }
     p.addEventListener('icecandidate', (e) => e.candidate && addCandidate(id, mySide, e.candidate).catch(() => {}));
-    p.addEventListener('track', (e) => e.streams && e.streams[0] && setRemote(e.streams[0]));
+    p.addEventListener('track', (e) => {
+      const s0 = e.streams && e.streams[0];
+      if (s0) setRemote(s0);
+      if (e.track && e.track.kind === 'video') {
+        try {
+          setRemoteVideo(s0 || new MediaStream([e.track]));
+        } catch (err) {}
+      }
+    });
     p.addEventListener('connectionstatechange', () => {
       if (p.connectionState === 'connected') {
         boostAudioSender(p);
@@ -224,6 +250,7 @@ export default function CallProvider({ profile, children }) {
             await p.setRemoteDescription(new RTCSessionDescription(c.answer)).catch(() => {});
             p.flushCandidates();
           }
+          setPeerSharing(!!c.sharing && c.sharing !== profile.id);
           if (['declined', 'ended', 'busy', 'missed'].includes(c.status)) finishRef.current(c.status, false);
           else if (c.status === 'accepted') setCall((x) => (x && x.status === 'ringing' ? { ...x, status: 'connecting' } : x));
         })
@@ -249,12 +276,23 @@ export default function CallProvider({ profile, children }) {
       const stream = await getMedia(c.type === 'video');
       const p = newPeer(c.id, 'calleeCandidates', 'callerCandidates', stream);
       await p.setRemoteDescription(new RTCSessionDescription(c.offer));
+      try {
+        p.getTransceivers().forEach((t) => {
+          if (t.receiver && t.receiver.track && t.receiver.track.kind === 'video' && !(t.sender && t.sender.track)) t.direction = 'sendrecv';
+        });
+      } catch (e) {}
       p.flushCandidates();
       const a = tuneOpus(await p.createAnswer());
       await p.setLocalDescription(a);
       await answerCall(c.id, a);
       setCall({ id: c.id, peer: { id: c.from, name: c.fromName }, type: c.type, role: 'callee', status: 'connecting' });
-      unsubs.current.push(watchCall(c.id, (x) => x && ['ended', 'cancelled'].includes(x.status) && finishRef.current(x.status, false)));
+      unsubs.current.push(
+        watchCall(c.id, (x) => {
+          if (!x) return;
+          setPeerSharing(!!x.sharing && x.sharing !== profile.id);
+          if (['ended', 'cancelled'].includes(x.status)) finishRef.current(x.status, false);
+        })
+      );
     } catch (e) {
       cleanup();
       setCall(null);
@@ -294,6 +332,43 @@ export default function CallProvider({ profile, children }) {
   const toggleMute = () => {
     local && local.getAudioTracks().forEach((t) => (t.enabled = muted));
     setMuted(!muted);
+  };
+  // share my screen (Android asks first), or go back to the camera / nothing
+  const videoSender = () => {
+    const p = pc.current;
+    if (!p) return null;
+    const tr = (p.getTransceivers ? p.getTransceivers() : []).find((t) => (t.sender && t.sender.track && t.sender.track.kind === 'video') || (t.receiver && t.receiver.track && t.receiver.track.kind === 'video'));
+    return tr ? tr.sender : null;
+  };
+  const stopShare = async () => {
+    const sn = videoSender();
+    const cam = local && local.getVideoTracks()[0];
+    try {
+      sn && (await sn.replaceTrack(cam || null));
+    } catch (e) {}
+    try {
+      screenRef.current && screenRef.current.getTracks().forEach((t) => t.stop());
+    } catch {}
+    screenRef.current = null;
+    setSharingOn(false);
+    call && setSharing(call.id, null).catch(() => {});
+  };
+  const toggleShare = async () => {
+    if (sharing) return stopShare();
+    const sn = videoSender();
+    if (!sn) return Alert.alert('Share screen', 'Screen sharing works on calls started with this version of the app. Please call again.');
+    try {
+      const s = await mediaDevices.getDisplayMedia();
+      const tr = s.getVideoTracks()[0];
+      if (!tr) return;
+      screenRef.current = s;
+      await sn.replaceTrack(tr);
+      tr.addEventListener && tr.addEventListener('ended', () => stopShare());
+      setSharingOn(true);
+      setSharing(call.id, profile.id).catch(() => {});
+    } catch (e) {
+      if (!/denied|cancel|permission/i.test(String(e && e.message))) Alert.alert('Share screen', String((e && e.message) || e));
+    }
   };
   const toggleSpeaker = () => {
     callAudio.speaker(!speaker);
@@ -360,16 +435,32 @@ export default function CallProvider({ profile, children }) {
       {/* in a call */}
       <Modal visible={!!call} animationType="fade" statusBarTranslucent onRequestClose={() => finish('ended')}>
         <View style={{ flex: 1, backgroundColor: isVideo ? '#1d2622' : '#0E5E43' }}>
-          {isVideo && remote ? <RTCView streamURL={remote.toURL()} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} objectFit="cover" /> : null}
+          {peerSharing && remoteVideo ? (
+            <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: '#000' }}>
+              <RTCView streamURL={remoteVideo.toURL()} style={{ flex: 1 }} objectFit="contain" />
+            </View>
+          ) : isVideo && remote ? (
+            <RTCView streamURL={remote.toURL()} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} objectFit="cover" />
+          ) : null}
+          {peerSharing || sharing ? (
+            <View style={{ position: 'absolute', top: insets.top + 8, alignSelf: 'center', backgroundColor: 'rgba(0,0,0,0.6)', borderRadius: 14, paddingHorizontal: 12, paddingVertical: 6, flexDirection: 'row', alignItems: 'center', zIndex: 2 }}>
+              <Ionicons name="phone-portrait-outline" size={14} color="#fff" />
+              <Text style={{ color: '#fff', fontWeight: '700', marginLeft: 6 }}>{sharing ? 'You are sharing your screen' : `${call && call.peer.name} is sharing their screen`}</Text>
+            </View>
+          ) : null}
           <View style={{ alignItems: 'center', paddingTop: insets.top + (isVideo ? 30 : 80) }}>
             <Text style={{ color: 'rgba(255,255,255,0.85)', fontSize: 13 }}>{isVideo ? 'Video call' : 'Voice call'} · My Family Manager</Text>
-            {!isVideo || !remote ? (
+            {peerSharing && remoteVideo ? null : !isVideo || !remote ? (
               <View style={{ marginTop: 50, width: 150, height: 150, borderRadius: 75, backgroundColor: '#2D6CDF', alignItems: 'center', justifyContent: 'center', borderWidth: 10, borderColor: 'rgba(255,255,255,0.15)' }}>
                 <Text style={{ color: '#fff', fontSize: 48, fontWeight: '800' }}>{initials(call && call.peer.name)}</Text>
               </View>
             ) : null}
-            <Text style={{ color: '#fff', fontSize: 26, fontWeight: '800', marginTop: isVideo && remote ? 8 : 30 }}>{call && call.peer.name}</Text>
-            <Text style={{ color: 'rgba(255,255,255,0.85)', marginTop: 4 }}>{statusText}</Text>
+            {peerSharing && remoteVideo ? null : (
+              <>
+                <Text style={{ color: '#fff', fontSize: 26, fontWeight: '800', marginTop: isVideo && remote ? 8 : 30 }}>{call && call.peer.name}</Text>
+                <Text style={{ color: 'rgba(255,255,255,0.85)', marginTop: 4 }}>{statusText}</Text>
+              </>
+            )}
           </View>
           {isVideo && local && !camOff ? (
             <RTCView streamURL={local.toURL()} mirror style={{ position: 'absolute', right: 16, top: insets.top + 110, width: 104, height: 150, borderRadius: 16, overflow: 'hidden' }} objectFit="cover" zOrder={1} />
@@ -379,7 +470,8 @@ export default function CallProvider({ profile, children }) {
             <Btn icon={muted ? 'mic-off' : 'mic'} on={muted} onPress={toggleMute} label={muted ? 'Unmute' : 'Mute'} />
             {callAudio.available() ? <Btn icon={speaker ? 'volume-high' : 'ear'} on={speaker} onPress={toggleSpeaker} label={speaker ? 'Speaker' : 'Phone'} /> : null}
             {isVideo ? <Btn icon={camOff ? 'videocam-off' : 'videocam'} on={camOff} onPress={toggleCam} label="Camera" /> : null}
-            {isVideo ? <Btn icon="camera-reverse" onPress={flip} label="Flip" /> : null}
+            {isVideo && !sharing ? <Btn icon="camera-reverse" onPress={flip} label="Flip" /> : null}
+            {call && call.status === 'connected' ? <Btn icon={sharing ? 'stop-circle' : 'phone-portrait-outline'} on={sharing} onPress={toggleShare} label={sharing ? 'Stop share' : 'Share screen'} /> : null}
             <Btn icon="call" red onPress={() => finish('ended')} />
           </View>
         </View>

@@ -21,6 +21,8 @@ export const startCallDoc = (ref, me, to, type, offer) =>
   });
 
 export const setCallStatus = (id, status, extra = {}) => updateDoc(doc(db, 'calls', id), { status, ...extra, updatedAt: serverTimestamp() });
+// who is sharing their screen now (null: nobody)
+export const setSharing = (id, uid) => updateDoc(doc(db, 'calls', id), { sharing: uid || null, updatedAt: serverTimestamp() });
 export const answerCall = (id, answer) => updateDoc(doc(db, 'calls', id), { status: 'accepted', answer: { type: answer.type, sdp: answer.sdp }, acceptedAt: Date.now(), updatedAt: serverTimestamp() });
 
 export const watchCall = (id, cb) => onSnapshot(doc(db, 'calls', id), (s) => cb(s.exists() ? { id: s.id, ...s.data() } : null), () => cb(null));

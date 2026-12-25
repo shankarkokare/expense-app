@@ -4,6 +4,7 @@ export const TYPES = [
   { key: 'home', emoji: '🏠', en: 'Home', mr: 'घर', color: '#1565C0', bg: '#E3F2FD', words: ['home', 'house', 'घर', 'घरचा', 'घराचा', 'घरासाठी', 'किराणा', 'लाईट', 'वीज', 'ghar'] },
   { key: 'event', emoji: '🎉', en: 'Event', mr: 'कार्यक्रम', color: '#7B1FA2', bg: '#F3E5F5', words: ['event', 'कार्यक्रम', 'कार्यक्रमाचा', 'लग्न', 'समारंभ', 'उत्सव', 'बांधकाम', 'karyakram'] },
   { key: 'personal', emoji: '👤', en: 'Personal', mr: 'वैयक्तिक', color: '#E65100', bg: '#FFF3E0', words: ['personal', 'वैयक्तिक', 'माझा', 'माझे', 'स्वतः', 'स्वतःचा', 'दवाखाना', 'स्वतःसाठी'] },
+  { key: 'other', emoji: '📝', en: 'Other', mr: 'इतर', color: '#455A64', bg: '#ECEFF1', words: ['other', 'इतर', 'दुसरा', 'दुसरे', 'बाकी'], wide: true },
 ];
 export const FARM_WORK_EMOJI = { fertilizer: '🧪', labour: '👷', insecticide: '🐛', tilling: '🚜' };
 export const FARM_WORK_WORDS = {
