@@ -31,7 +31,7 @@ export function useTypeLists() {
       acc[cat] = items
         .filter((i) => i.list === 'expenseItem' && i.category === cat)
         .sort(byName)
-        .map((i) => ({ key: i.id, label: i.name, icon: 'pricetag-outline', fields: i.fields || guessItemFields(i.name), eventTypes: i.eventTypes || [] }));
+        .map((i) => ({ key: i.id, label: i.name, icon: 'pricetag-outline', fields: i.fields || guessItemFields(i.name), eventTypes: i.eventTypes || [], defaultRate: i.defaultRate || null, unit: i.unit || '' }));
       return acc;
     }, {}),
   };

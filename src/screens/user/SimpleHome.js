@@ -29,7 +29,8 @@ export default function SimpleHome({ navigation }) {
   const count = (g) => mine.filter((e) => statusLook(e).group === g).length;
   const h = new Date().getHours();
   const hello = h < 12 ? L('Good morning', 'सुप्रभात') : h < 17 ? L('Good afternoon', 'शुभ दुपार') : L('Good evening', 'शुभ संध्याकाळ');
-  const start = (category) => navigation.navigate('SimpleExpense', { category: category || null });
+  // the microphone starts voice; a picture opens the same screens without voice
+  const start = (category, voice) => navigation.navigate('SimpleExpense', { category: category || null, voice: !!voice });
   const speakStatus = (e) => {
     const s = statusLook(e);
     say(`${expTitle(e)}, ${rupeesText(e.amount, lang)}. ${L(s.en, s.mr)}.`, lang);
@@ -54,7 +55,7 @@ export default function SimpleHome({ navigation }) {
         </View>
 
         {/* the big microphone */}
-        <TouchableOpacity activeOpacity={0.85} onPress={() => start(null)} style={{ alignItems: 'center', marginTop: 22 }}>
+        <TouchableOpacity activeOpacity={0.85} onPress={() => start(null, true)} style={{ alignItems: 'center', marginTop: 22 }}>
           <View style={{ width: 190, height: 190, borderRadius: 95, backgroundColor: '#34C08F22', alignItems: 'center', justifyContent: 'center' }}>
             <View style={{ width: 150, height: 150, borderRadius: 75, backgroundColor: DK, alignItems: 'center', justifyContent: 'center', borderWidth: 5, borderColor: '#fff', elevation: 10, shadowColor: G, shadowOpacity: 0.4, shadowRadius: 16 }}>
               <Ionicons name="mic" size={66} color="#fff" />

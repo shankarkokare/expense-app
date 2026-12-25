@@ -232,18 +232,6 @@ function FullHome({ navigation }) {
       <Screen>
         <View style={{ paddingTop: 8, paddingHorizontal: 4 }}>
           <Hero profile={profile} onProfile={() => go('Profile')} />
-          {isSup ? (
-            <TouchableOpacity activeOpacity={0.85} onPress={() => go('SimpleExpense')} style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderRadius: 20, padding: 12, marginTop: -8, marginBottom: 16, elevation: 2 }}>
-              <View style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', marginRight: 12 }}>
-                <Ionicons name="mic" size={24} color="#fff" />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={{ fontWeight: '800', color: colors.text, fontSize: 15 }}>Speak your expense</Text>
-                <Text style={{ fontSize: 12, color: colors.muted }}>Farm, home, event or personal — by voice or pictures</Text>
-              </View>
-              <Ionicons name="chevron-forward" size={18} color={colors.muted} />
-            </TouchableOpacity>
-          ) : null}
 
           {!isAdmin && adminContact ? (
             <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderRadius: 20, padding: 12, marginTop: -8, marginBottom: 22, shadowColor: '#0B3D2A', shadowOpacity: 0.06, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 2 }}>

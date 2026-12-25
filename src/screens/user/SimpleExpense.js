@@ -1,5 +1,7 @@
-// Voice-first expense for users: one question per screen, a picture on every answer, spoken in the user's language.
-// Every step can be spoken or tapped. A whole sentence ("खताचे पाचशे रुपये") fills several steps at once.
+// Simple expense for users: one question per screen, a picture on every answer.
+// Voice runs only when the user chose it (the big microphone, or the mic button on this screen).
+// Each type asks what the normal form asks: fertilizer → bags (default rate), labour → name, work, days, rate/day,
+// insecticide → pumps × ml, event → event, item, quantity, rate; home / personal → what, items, amount.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { View, TouchableOpacity, ScrollView, Alert, ActivityIndicator } from 'react-native';
 import { Text, TextInput } from '../../i18n/Text';
@@ -9,43 +11,45 @@ import * as ImagePicker from 'expo-image-picker';
 import { useSpeechRecognitionEvent } from 'expo-speech-recognition';
 import { useAuth } from '../../context/AuthContext';
 import { useCrops, useEvents } from '../../hooks';
-import { useTypeLists, eventItemsFor } from '../../components/ExpenseTypeFields';
+import { useTypeLists, itemConfig } from '../../components/ExpenseTypeFields';
 import { createExpense, uploadBill, isDuplicateError } from '../../services/db';
 import { say, stopSpeaking, listenOnce, stopListening, micPermission, rupeesText } from '../../services/voice';
-import { pickOption, spokenNumber, freeText, yesNo, isStop, norm, WORDS } from '../../voice/parse';
+import { pickOption, spokenNumber, freeText, yesNo, isStop, norm } from '../../voice/parse';
+import { parseFarmLines } from '../../voice/farmLines';
 import { getLang, trText, mrDigits, latinToDev } from '../../i18n';
 import { todayISO } from '../../utils/format';
+import { flattenItems, autoTitle, lineAmount, pumpsMl } from '../../utils/lineItems';
 import { TYPES, FARM_WORK_EMOJI, FARM_WORK_WORDS, cropEmoji, itemEmoji } from './simpleShared';
-import { parseFarmLines } from '../../voice/farmLines';
 
 const G = '#1B7F5A';
 const DK = '#0E5E43';
-const ORDER = ['type', 'crop', 'work', 'fert', 'event', 'item', 'amount', 'photo', 'confirm'];
+const r2 = (x) => Math.round(x * 100) / 100;
 const mrName = (s) => trText(String(s || ''));
-// farm / crop names: Marathi word, else Marathi letters ("Kholag" → "खोलग")
 const placeName = (s) => {
   const t = trText(String(s || ''));
   return getLang() === 'mr' && t === s && /[A-Za-z]/.test(s || '') ? latinToDev(s) : t;
 };
-const UNIT_MR = { Bag: 'पोती', Kg: 'किलो', Litre: 'लिटर', Ton: 'टन' };
-const BILL_WORDS = ['as per bill', 'bill', 'dont know', "don't know", 'later', 'बिलाप्रमाणे', 'बिल प्रमाणे', 'बिलानुसार', 'माहीत नाही', 'माहिती नाही', 'नंतर', 'बिल'];
+const UNIT_MR = { Bag: 'पोती', Kg: 'किलो', Litre: 'लिटर', Ton: 'टन', days: 'दिवस', Nos: 'नग', Brass: 'ब्रास', Trip: 'फेरी' };
+const BILL_WORDS = ['as per bill', 'dont know', "don't know", 'later', 'बिलाप्रमाणे', 'बिल प्रमाणे', 'बिलानुसार', 'माहीत नाही', 'माहिती नाही', 'नंतर'];
 const has = (text, words) => words.some((w) => text.includes(norm(w)));
+// event / home items people often count in bags, trips…
+const guessUnit = (name) => (/cement|सिमेंट|fertil|खत|dap|urea|युरिया|डीएपी/i.test(name || '') ? 'Bag' : /sand|वाळू|stone|खडी|murum|मुरूम/i.test(name || '') ? 'Brass' : '');
 
 export default function SimpleExpense({ navigation, route }) {
   const { profile } = useAuth();
   const insets = useSafeAreaInsets();
   const lang = getLang();
   const L = (en, mr) => (lang === 'mr' ? mr : en);
+  const U = (u) => (lang === 'mr' ? UNIT_MR[u] || u : u);
   const lists = useTypeLists();
   const crops = useCrops();
   const events = useEvents(profile);
 
-  const [f, setF] = useState({ category: route.params?.category || null, bill: undefined });
-  const [voiceOn, setVoiceOn] = useState(true);
-  const [mode, setMode] = useState('idle'); // speaking | listening | idle
+  const blank = { category: route.params?.category || null, lines: [], draft: null, more: false, bill: undefined };
+  const [f, setF] = useState(blank);
+  const [voiceOn, setVoiceOn] = useState(!!route.params?.voice);
+  const [mode, setMode] = useState('idle');
   const [heard, setHeard] = useState('');
-  const [other, setOther] = useState(false);
-  const [otherText, setOtherText] = useState('');
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const turn = useRef(0);
@@ -62,174 +66,207 @@ export default function SimpleExpense({ navigation, route }) {
   const typeOpts = TYPES.map((t) => ({ key: t.key, label: L(t.en, t.mr), emoji: t.emoji, color: t.color, bg: t.bg, words: [t.en, t.mr, ...t.words] }));
   const cropOpts = activeCrops.map((c) => ({ key: c.id, label: `${mrName(c.cropName)} · ${placeName(c.farmName)}`, emoji: cropEmoji(c.cropName), words: [c.cropName, mrName(c.cropName), c.farmName, placeName(c.farmName), `${c.cropName} ${c.farmName}`], crop: c }));
   const cropsForParser = activeCrops.map((c) => ({ ...c, words: { crop: [c.cropName, mrName(c.cropName)], farm: [c.farmName, placeName(c.farmName)] } }));
-  const fertsForParser = (lists.fertilizers || []).map((x) => ({ ...x, mr: mrName(x.label) }));
-  const lineUnit = (u) => (getLang() === 'mr' ? UNIT_MR[u] || u : u);
-  const lineText = (l) => `${mrName(l.itemName)}${l.qty ? ` · ${l.qty} ${lineUnit(l.unit)}` : ''}`;
-  const suggested = (f.lines || []).reduce((t, l) => t + (l.qty && l.rate ? l.qty * l.rate : 0), 0);
   const workOpts = (lists.farmTypes || []).map((w) => ({ key: w.key, label: mrName(w.label), emoji: FARM_WORK_EMOJI[w.key] || '🌾', words: [w.label, mrName(w.label), ...(FARM_WORK_WORDS[w.key] || [])] }));
-  const fertOpts = (lists.fertilizers || []).map((x) => ({ key: x.key, label: mrName(x.label), emoji: '🧪', words: [x.label, mrName(x.label)] }));
   const eventOpts = activeEvents.map((e) => ({ key: e.id, label: mrName(e.name), emoji: '🎉', words: [e.name, mrName(e.name)], event: e }));
-  const itemList = f.category === 'event' ? eventItemsFor(lists, f.event ? f.event.type : null) : lists.expenseItems[f.category] || [];
-  const itemOpts = [...itemList.map((i) => ({ key: i.key, label: mrName(i.label), emoji: itemEmoji(i.label), words: [i.label, mrName(i.label)], raw: i.label })), { key: '__other', label: L('Something else', 'दुसरे काही'), emoji: '➕', words: WORDS.other }];
+  const whatList = f.category === 'home' || f.category === 'personal' ? lists.expenseItems[f.category] || [] : [];
+  const whatOpts = whatList.map((i) => ({ key: i.key, label: mrName(i.label), emoji: itemEmoji(i.label), words: [i.label, mrName(i.label)], raw: i }));
+
+  // how the details are entered (same as the form)
+  const cfg = f.category ? itemConfig(f.category, f.category === 'farm' ? f.subType : f.subType || null, lists, { eventType: f.event ? f.event.type : null }) : { mode: 'item', options: [] };
+  const lineMode = cfg.mode; // item | labour | pumps | goods | goodsQty | text | amount
+  const pickOpts = (cfg.options || []).map((o) => ({ key: o.key, label: mrName(o.label), emoji: f.subType === 'fertilizer' ? '🧪' : f.subType === 'insecticide' ? '🐛' : itemEmoji(o.label), words: [o.label, mrName(o.label)], raw: o }));
+  const total = r2((f.lines || []).reduce((t, l) => t + lineAmount(l), 0));
 
   // first step still missing
   const step = useMemo(() => {
     if (!f.category) return 'type';
-    if (f.category === 'farm' && f.lines && f.lines.length) {
-      if (f.lines.some((l) => !l.crop)) return 'crop';
-    } else if (f.category === 'farm') {
-      if (!f.crop) return 'crop';
+    if (f.category === 'farm') {
+      if (f.lines.length && f.lines.some((l) => !l.crop) && !f.crop) return 'crop';
+      if (!f.lines.length && !f.crop) return 'crop';
       if (!f.subType) return 'work';
-      if (f.subType === 'fertilizer' && !f.itemName && fertOpts.length) return 'fert';
     } else if (f.category === 'event') {
       if (!f.event) return 'event';
-      if (!f.itemName) return 'item';
-    } else if (!f.itemName) return 'item';
+    } else if (whatOpts.length && !f.subType && !f.whatOther) return 'what';
+    if (lineMode === 'text' && !f.textDone) return 'text';
+    if (['item', 'labour', 'pumps', 'goods', 'goodsQty'].includes(lineMode)) {
+      if (f.draft) return lineMode === 'labour' ? 'labour' : lineMode === 'pumps' ? 'pumps' : 'qty';
+      if (!f.lines.length || f.adding) return lineMode === 'item' || lineMode === 'pumps' ? 'pick' : lineMode === 'labour' ? 'labour' : 'qty';
+      if (!f.more) return 'more';
+    }
     if (!(f.amount > 0) && !f.asPerBill) return 'amount';
     if (f.bill === undefined) return 'photo';
     return 'confirm';
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [f, fertOpts.length]);
+  }, [f, lineMode, whatOpts.length]);
 
-  // a single crop / event is chosen by itself
+  // a single crop / event is chosen by itself; labour / goods start with an empty line; the total fills the amount
   useEffect(() => {
-    if (step === 'crop' && cropOpts.length === 1) setF((s) => (s.lines && s.lines.length ? { ...s, lines: s.lines.map((l) => (l.crop ? l : { ...l, crop: cropOpts[0].crop })) } : { ...s, crop: cropOpts[0].crop }));
-    if (step === 'amount' && suggested > 0 && !f.pad) setF((s) => ({ ...s, pad: String(Math.round(suggested)) }));
+    if (step === 'crop' && cropOpts.length === 1) setF((s) => ({ ...s, crop: cropOpts[0].crop }));
     if (step === 'event' && eventOpts.length === 1) setF((s) => ({ ...s, event: eventOpts[0].event }));
+    if ((step === 'labour' || (step === 'qty' && lineMode !== 'item')) && !f.draft) setF((s) => ({ ...s, draft: newLine(s) }));
+    if (step === 'amount' && total > 0 && !f.pad) setF((s) => ({ ...s, pad: String(total) }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step, cropOpts.length, eventOpts.length]);
 
+  function newLine(s, o) {
+    const first = !s.lines.length;
+    if (lineMode === 'labour') return { itemName: '', workId: null, workName: '', qty: '1', unit: 'days', rate: '', amount: '' };
+    if (lineMode === 'pumps') return { itemId: o ? o.key : null, itemName: o ? o.label : '', pumps: '1', mlPerPump: '', amount: '' };
+    if (lineMode === 'goods' || lineMode === 'goodsQty') return { itemName: first && f.subTypeLabel ? f.subTypeLabel : '', qty: '1', unit: '', rate: '', amount: '' };
+    return { itemId: o ? o.key : null, itemName: o ? o.label : '', qty: '1', unit: (o && o.unit) || guessUnit(o && o.label) || (f.subType === 'fertilizer' ? 'Bag' : ''), rate: o && o.defaultRate ? String(o.defaultRate) : '', amount: '' };
+  }
+  const saveDraft = (d) =>
+    setF((s) => {
+      const line = { ...d, crop: d.crop || s.crop || null };
+      return { ...s, lines: [...s.lines, line], draft: null, adding: false };
+    });
+
   const typeLabel = f.category ? typeOpts.find((t) => t.key === f.category) : null;
-  let hint2 = '';
+  const word = lineMode === 'labour' ? L('labourer', 'मजूर') : f.subType === 'fertilizer' ? L('fertilizer', 'खत') : L('item', 'वस्तू');
   const question = {
     type: L('What is the expense for?', 'कोणता खर्च आहे?'),
     crop: L('Which crop?', 'कोणते पीक?'),
     work: L('What work?', 'कोणते काम?'),
-    fert: L('Which fertilizer?', 'कोणते खत?'),
     event: L('Which event?', 'कोणत्या कार्यक्रमाचा?'),
-    item: L('What did you buy or pay for?', 'काय घेतले किंवा कशाचे पैसे दिले?'),
-    amount: L('How many rupees?', 'किती रुपये?'),
+    what: L('What is it for?', 'कशासाठी खर्च?'),
+    pick: f.subType === 'fertilizer' ? L('Which fertilizer?', 'कोणते खत?') : f.subType === 'insecticide' ? L('Which spray medicine?', 'कोणते औषध?') : L('What did you buy?', 'काय घेतले?'),
+    qty: L('How many, and the rate?', 'किती आणि दर किती?'),
+    labour: L("Labourer's name, days and rate per day", 'मजुराचे नाव, किती दिवस आणि रोजचा दर'),
+    pumps: L('How many pumps, and ml per pump?', 'किती पंप आणि एका पंपाला किती ml?'),
+    more: L(`Add another ${word}?`, `आणखी ${word} आहे का?`),
+    text: L('Write or say what it is for', 'कशासाठी ते लिहा किंवा सांगा'),
+    amount: L('How many rupees in total?', 'एकूण किती रुपये?'),
     photo: L('Do you have a photo of the bill?', 'बिलाचा फोटो आहे का?'),
     confirm: L('Is this right?', 'बरोबर आहे का?'),
   }[step];
   const hint = {
-    type: L('You can say it all at once, e.g. "fertilizer 500 rupees"', 'एकदम सांगू शकता, उदा. "खताचे पाचशे रुपये"'),
-    amount: L('Say "five hundred", press the numbers, or "as per bill"', 'बोला "पाचशे", आकडे दाबा, किंवा "बिलाप्रमाणे"'),
-    crop: f.lines && f.lines.length ? L('For the items without a crop', 'ज्या वस्तूंना पीक सांगितले नाही त्यांच्यासाठी') : '',
+    type: L('Farm example: "4 bags DAP for onion and 2 bags urea for sugarcane"', 'शेती उदा: "कांद्याला चार पोती डीएपी आणि उसाला दोन पोती युरिया"'),
+    amount: L('Filled from the rates — change it if the bill is different', 'दरानुसार भरले — बिल वेगळे असल्यास बदला'),
+    labour: L('e.g. "Ramesh, 5 days, 400"', 'उदा. "रमेश, पाच दिवस, चारशे"'),
     photo: L('If you have it, take a photo. If not, that is fine.', 'असेल तर फोटो काढा. नसेल तरी चालेल.'),
-    item: f.category === 'event' ? L('e.g. sand, cement, tent, food', 'उदा. वाळू, सिमेंट, मंडप, जेवण') : '',
   }[step];
-  if (step === 'type' && !f.category) hint2 = L('Farm: "4 bags DAP for onion Kholag and 2 bags urea for sugarcane"', 'शेती: "खोलग कांद्याला चार पोती डीएपी आणि उसाला दोन पोती युरिया"');
 
-  // ---------- understanding a spoken answer ----------
-  // returns the changes it understood (several steps at once when it can)
+  // ---------- understanding speech ----------
   const understand = (alts) => {
     const text = norm(alts.join(' '));
-    const patch = {};
-    let cat = f.category;
-    // several farm items in one sentence: "4 bags DAP for onion Kholag and 2 bags urea for sugarcane"
-    if (['type', 'crop', 'work', 'fert', 'item'].includes(step) && (!cat || cat === 'farm') && !(f.lines && f.lines.length)) {
-      const lines = parseFarmLines(alts, { crops: cropsForParser, fertilizers: fertsForParser });
-      if (lines.length) {
-        const fertType = (lists.farmTypes || []).find((w) => w.key === 'fertilizer');
+    const n = spokenNumber(alts);
+    if (step === 'type') {
+      // several farm items in one sentence
+      const multi = parseFarmLines(alts, { crops: cropsForParser, fertilizers: (lists.fertilizers || []).map((x) => ({ ...x, mr: mrName(x.label) })) });
+      if (multi.length) {
+        const ft = (lists.farmTypes || []).find((w) => w.key === 'fertilizer');
         const one = activeCrops.length === 1 ? activeCrops[0] : null;
-        const n = spokenNumber(alts.map((a) => (/(रुपये|rupee|₹)/i.test(a) ? a.split(/रुपये|rupees?|₹/i)[0].split(/\s+/).slice(-3).join(' ') : '')));
         return {
           category: 'farm',
           subType: 'fertilizer',
-          subTypeLabel: fertType ? fertType.label : 'Fertilizer',
-          lines: lines.map((l) => ({ ...l, crop: l.crop ? activeCrops.find((c) => c.id === l.crop.id) : one })),
-          ...(n && n > 0 ? { amount: n } : {}),
+          subTypeLabel: ft ? ft.label : 'Fertilizer',
+          more: true,
+          lines: multi.map((l) => ({ itemId: l.itemId, itemName: l.itemName, qty: String(l.qty || 1), unit: l.unit || 'Bag', rate: l.rate ? String(l.rate) : '', amount: '', crop: l.crop ? activeCrops.find((c) => c.id === l.crop.id) : one })),
         };
       }
-    }
-    if (step === 'type' || !cat) {
       const work = Object.keys(FARM_WORK_WORDS).find((k) => has(text, FARM_WORK_WORDS[k]));
       const t = typeOpts.find((o) => has(text, o.words));
-      cat = work ? 'farm' : t ? t.key : null;
-      if (!cat) {
-        const p = pickOption(alts, typeOpts);
-        if (p) cat = p;
-      }
-      if (cat) patch.category = cat;
-      if (work && workOpts.some((w) => w.key === work)) {
-        patch.subType = work;
-        patch.subTypeLabel = (lists.farmTypes.find((w) => w.key === work) || {}).label;
-      }
-      if (cat === 'home' || cat === 'personal') {
-        const it = itemOptsFor(cat).find((o) => o.key !== '__other' && has(text, o.words));
-        if (it) Object.assign(patch, { itemKey: it.key, itemName: it.raw });
-      }
+      const cat = work ? 'farm' : t ? t.key : pickOption(alts, typeOpts);
+      if (!cat) return null;
+      const p = { category: cat };
+      if (work) Object.assign(p, { subType: work, subTypeLabel: (lists.farmTypes.find((w) => w.key === work) || {}).label });
+      return p;
     }
     if (step === 'crop') {
       const k = pickOption(alts, cropOpts);
-      if (k) {
-        const c = cropOpts.find((o) => o.key === k).crop;
-        if (f.lines && f.lines.length) patch.lines = f.lines.map((l) => (l.crop ? l : { ...l, crop: c }));
-        else patch.crop = c;
-      }
+      return k ? { crop: cropOpts.find((o) => o.key === k).crop } : null;
     }
-    if (step === 'amount' && has(text, BILL_WORDS) && !spokenNumber(alts)) patch.asPerBill = true;
     if (step === 'work') {
       const k = Object.keys(FARM_WORK_WORDS).find((w) => has(text, FARM_WORK_WORDS[w])) || pickOption(alts, workOpts);
-      if (k && workOpts.some((w) => w.key === k)) Object.assign(patch, { subType: k, subTypeLabel: (lists.farmTypes.find((w) => w.key === k) || {}).label });
-    }
-    if (step === 'fert') {
-      const k = pickOption(alts, fertOpts);
-      if (k) {
-        const x = lists.fertilizers.find((y) => y.key === k);
-        Object.assign(patch, { fertilizerId: k, itemName: x.label });
-      } else if (freeText(alts)) patch.itemName = freeText(alts);
+      return k && workOpts.some((w) => w.key === k) ? { subType: k, subTypeLabel: (lists.farmTypes.find((w) => w.key === k) || {}).label } : null;
     }
     if (step === 'event') {
       const k = pickOption(alts, eventOpts);
-      if (k) patch.event = eventOpts.find((o) => o.key === k).event;
+      return k ? { event: eventOpts.find((o) => o.key === k).event } : null;
     }
-    if (step === 'item') {
-      const k = pickOption(alts, itemOpts.filter((o) => o.key !== '__other'));
-      if (k) {
-        const o = itemOpts.find((x) => x.key === k);
-        Object.assign(patch, { itemKey: k, itemName: o.raw });
-      } else {
-        // whatever they said becomes the name (numbers taken out)
-        const name = (freeText(alts) || '').replace(/[\d₹,.]+|रुपये|रुपया|rupees?/gi, '').trim();
-        if (name.length >= 2) patch.itemName = name;
-      }
+    if (step === 'what') {
+      const k = pickOption(alts, whatOpts);
+      return k ? { subType: k, subTypeLabel: whatOpts.find((o) => o.key === k).raw.label } : null;
+    }
+    if (step === 'pick') {
+      const k = pickOption(alts, pickOpts);
+      const o = k ? pickOpts.find((x) => x.key === k).raw : null;
+      const name = o ? null : (freeText(alts) || '').replace(/[\d₹,.]+/g, '').trim();
+      if (!o && !(name && name.length >= 2)) return null;
+      const d = newLine(f, o || { key: null, label: name });
+      if (n && n > 0 && n < 10000) d.qty = String(n);
+      return { draft: d };
+    }
+    if (step === 'qty' && f.draft) {
+      if (!n) return null;
+      return { __save: { ...f.draft, qty: String(n) } };
+    }
+    if (step === 'pumps' && f.draft) {
+      if (!n) return null;
+      return { __save: { ...f.draft, pumps: String(n) }, __keep: true };
+    }
+    if (step === 'labour' && f.draft) {
+      // "Ramesh 5 days 400"
+      const a = alts[0] || '';
+      const parts = norm(a).split(/\s*(?:दिवस|days?|दिवसांचे|दिवसाचे)\s*/);
+      const days = spokenNumber([parts[0] || '']);
+      const rate = parts.length > 1 ? spokenNumber([parts.slice(1).join(' ')]) : null;
+      const name = (parts[0] || '')
+        .split(' ')
+        .filter((w) => w && !spokenNumber([w]))
+        .join(' ')
+        .trim();
+      const d = { ...f.draft, itemName: name || f.draft.itemName, ...(days ? { qty: String(days) } : {}), ...(rate ? { rate: String(rate) } : {}) };
+      if (d.itemName && Number(d.qty) > 0 && Number(d.rate) > 0) return { __save: d };
+      return { draft: d };
+    }
+    if (step === 'more') {
+      const yn = yesNo(alts);
+      if (yn === true) return { adding: true };
+      if (yn === false) return { more: true };
+      return null;
+    }
+    if (step === 'text') {
+      const t = freeText(alts);
+      return t ? { desc: t, textDone: true } : null;
+    }
+    if (step === 'amount') {
+      if (has(text, BILL_WORDS) && !n) return { asPerBill: true };
+      return n && n > 0 ? { amount: n, asPerBill: false } : null;
     }
     if (step === 'photo') {
       const yn = yesNo(alts);
-      if (yn === false) patch.bill = null;
-      if (yn === true || has(text, ['photo', 'फोटो', 'camera', 'कॅमेरा'])) patch.__camera = true;
-    }
-    // an amount anywhere in what they said
-    if (['type', 'crop', 'work', 'fert', 'event', 'item', 'amount'].includes(step) && !patch.asPerBill) {
-      const n = spokenNumber(alts);
-      if (n && n > 0 && (step === 'amount' || /\d|शे|हजार|लाख|रुपये|rupee|hundred|thousand/.test(text))) patch.amount = n;
+      if (yn === false) return { bill: null };
+      if (yn === true || has(text, ['photo', 'फोटो', 'camera', 'कॅमेरा'])) return { __camera: true };
+      return null;
     }
     if (step === 'confirm') {
       const yn = yesNo(alts);
-      if (yn === true) patch.__submit = true;
-      if (yn === false) patch.__change = true;
+      if (yn === true) return { __submit: true };
+      if (yn === false) return { __change: true };
     }
-    return Object.keys(patch).length ? patch : null;
+    return null;
   };
-  const itemOptsFor = (cat) => (lists.expenseItems[cat] || []).map((i) => ({ key: i.key, raw: i.label, words: [i.label, mrName(i.label)] }));
 
   const apply = (patch) => {
-    const { __camera, __submit, __change, ...rest } = patch;
+    const { __camera, __submit, __change, __save, __keep, ...rest } = patch;
+    if (__save && !__keep) saveDraft(__save);
+    else if (__save && __keep) setF((s) => ({ ...s, draft: __save }));
     if (Object.keys(rest).length) setF((s) => ({ ...s, ...rest }));
     if (__camera) takePhoto();
     if (__submit) submit();
     if (__change) say(L('Tap the line you want to change.', 'जी ओळ बदलायची आहे तिच्यावर टॅप करा.'), lang);
   };
 
-  // ---------- the conversation for each step ----------
+  // ---------- the conversation (only when voice is on) ----------
   const spokenQuestion = () => {
     const names = (o) => o.slice(0, 4).map((x) => x.label).join(', ');
     if (step === 'crop' && cropOpts.length > 1) return `${question} ${names(cropOpts)}`;
     if (step === 'event' && eventOpts.length > 1) return `${question} ${names(eventOpts)}`;
     if (step === 'work') return `${question} ${names(workOpts)}`;
+    if (step === 'pick' && pickOpts.length) return `${question} ${names(pickOpts)}`;
     if (step === 'type') return `${question} ${L('Farm, home, event or personal', 'शेती, घर, कार्यक्रम की वैयक्तिक')}`;
+    if (step === 'qty' && f.draft) return `${mrName(f.draft.itemName)}. ${f.draft.unit ? L(`How many ${f.draft.unit}?`, `किती ${U(f.draft.unit)}?`) : L('How many?', 'किती?')}`;
     if (step === 'confirm') return `${summarySpoken()}. ${question}`;
     return question;
   };
@@ -258,41 +295,45 @@ export default function SimpleExpense({ navigation, route }) {
         return apply(p);
       }
       setMode('speaking');
-      await say(L('Sorry, I did not understand. Please say it again or tap a picture.', 'माफ करा, समजले नाही. पुन्हा सांगा किंवा चित्रावर टॅप करा.'), lang);
+      await say(L('Sorry, I did not understand. Please say it again or tap.', 'माफ करा, समजले नाही. पुन्हा सांगा किंवा टॅप करा.'), lang);
     }
     if (turn.current === my) setMode('idle');
   };
   useEffect(() => {
-    if (step === 'crop' && cropOpts.length === 1) return undefined;
-    if (step === 'event' && eventOpts.length === 1) return undefined;
-    const t = setTimeout(converse, 250);
+    if (!voiceOn) return undefined;
+    if ((step === 'crop' && cropOpts.length === 1) || (step === 'event' && eventOpts.length === 1)) return undefined;
+    const t = setTimeout(converse, 300);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step, voiceOn, done]);
-  useEffect(() => {
-    micPermission().then((ok) => !ok && setVoiceOn(false));
-    return () => {
+  }, [step, voiceOn, done, f.draft ? 1 : 0]);
+  useEffect(
+    () => () => {
       alive.current = false;
       turn.current++;
       stopListening();
       stopSpeaking();
-    };
-  }, []);
-
-  const tap = (patch) => {
+    },
+    []
+  );
+  const quiet = () => {
     turn.current++;
     stopListening();
     stopSpeaking();
     setMode('idle');
-    setOther(false);
+  };
+  const tap = (patch) => {
+    quiet();
     apply(patch);
+  };
+  const startVoice = async () => {
+    if (!(await micPermission())) return Alert.alert(L('Microphone', 'मायक्रोफोन'), L('Allow the microphone to speak.', 'बोलण्यासाठी मायक्रोफोनला परवानगी द्या.'));
+    if (voiceOn) converse();
+    else setVoiceOn(true);
   };
 
   // ---------- photo / submit ----------
   const takePhoto = async () => {
-    turn.current++;
-    stopListening();
-    stopSpeaking();
+    quiet();
     try {
       const perm = await ImagePicker.requestCameraPermissionsAsync();
       if (!perm.granted) return Alert.alert(L('Camera', 'कॅमेरा'), L('Allow the camera to take a photo of the bill.', 'बिलाचा फोटो काढण्यासाठी कॅमेऱ्याला परवानगी द्या.'));
@@ -304,73 +345,51 @@ export default function SimpleExpense({ navigation, route }) {
       Alert.alert(L('Camera', 'कॅमेरा'), e.message);
     }
   };
-  const title = () => f.itemName || f.subTypeLabel || (typeLabel ? typeLabel.label : 'Expense');
+  const lineText = (l) => {
+    if (lineMode === 'labour') return `${l.itemName}${l.workName ? ` (${mrName(l.workName)})` : ''} · ${l.qty} ${U('days')} × ₹${l.rate || 0}`;
+    if (lineMode === 'pumps') return `${mrName(l.itemName)} · ${l.pumps} ${L('pumps', 'पंप')}${l.mlPerPump ? ` × ${l.mlPerPump} ml` : ''}`;
+    return `${mrName(l.itemName)}${Number(l.qty) > 0 ? ` · ${l.qty} ${U(l.unit)}` : ''}${Number(l.rate) > 0 ? ` × ₹${l.rate}` : ''}`;
+  };
   const summarySpoken = () =>
-    f.lines && f.lines.length
-      ? [
-          typeLabel && typeLabel.label,
-          ...f.lines.map((l) => `${lineText(l)}, ${l.crop ? `${mrName(l.crop.cropName)} ${placeName(l.crop.farmName)}` : ''}`),
-          f.asPerBill ? L('amount as per bill', 'रक्कम बिलाप्रमाणे') : rupeesText(f.amount, lang),
-        ]
-          .filter(Boolean)
-          .join('. ')
-      : [typeLabel && typeLabel.label, f.crop && mrName(f.crop.cropName), f.subTypeLabel && mrName(f.subTypeLabel), f.event && mrName(f.event.name), f.itemName && f.itemName !== f.subTypeLabel ? mrName(f.itemName) : null, f.asPerBill ? L('amount as per bill', 'रक्कम बिलाप्रमाणे') : rupeesText(f.amount, lang)]
+    [typeLabel && typeLabel.label, f.crop && `${mrName(f.crop.cropName)} ${placeName(f.crop.farmName)}`, f.category === 'farm' && f.subTypeLabel && mrName(f.subTypeLabel), f.event && mrName(f.event.name), f.category !== 'farm' && f.subTypeLabel && mrName(f.subTypeLabel), f.desc, ...(f.lines || []).map((l) => lineText(l).replace(/[·×₹]/g, ' ')), f.asPerBill ? L('amount as per bill', 'रक्कम बिलाप्रमाणे') : rupeesText(f.amount, lang)]
       .filter(Boolean)
-      .join(', ');
+      .join('. ');
+
   const submit = async () => {
     if (busy) return;
-    turn.current++;
-    stopListening();
-    stopSpeaking();
+    quiet();
     setBusy(true);
     try {
-      const name0 = title();
-      const multi = f.lines && f.lines.length ? f.lines : null;
-      const lineItems = multi
-        ? multi.map((l) => ({
-            cropId: l.crop ? l.crop.id : null,
-            cropName: l.crop ? l.crop.cropName : null,
-            farmId: l.crop ? l.crop.farmId : null,
-            farmName: l.crop ? `${l.crop.farmName} (${l.crop.farmCode})` : null,
-            itemId: l.itemId || null,
-            itemName: l.itemName,
-            quantity: l.qty || null,
-            unit: l.unit || '',
-            rate: l.rate || null,
-            amount: l.qty && l.rate ? Math.round(l.qty * l.rate * 100) / 100 : 0,
-          }))
-        : null;
+      // the same item lines the form saves (one section per crop)
+      const groups = new Map();
+      (f.lines || []).forEach((l) => {
+        const c = f.category === 'farm' ? l.crop || f.crop : null;
+        const k = c ? c.id : '_';
+        if (!groups.has(k)) groups.set(k, { crop: c, lines: [] });
+        groups.get(k).lines.push(l);
+      });
+      const sections = [...groups.values()];
+      const m = lineMode === 'text' || lineMode === 'amount' ? lineMode : lineMode;
+      const items = lineMode === 'text' ? (f.desc ? [{ itemName: f.desc, quantity: null, unit: '', rate: null, amount: 0, cropId: null, cropName: null, farmId: null, farmName: null }] : []) : lineMode === 'amount' ? [] : flattenItems(sections, m);
       const amount = f.asPerBill ? 0 : Number(f.amount) || 0;
-      const name = multi ? [...new Set(multi.map((l) => l.itemName))].join(', ') : name0;
-      const crop = f.category === 'farm' ? f.crop : null;
-      const line = {
-        cropId: crop ? crop.id : null,
-        cropName: crop ? crop.cropName : null,
-        farmId: crop ? crop.farmId : null,
-        farmName: crop ? `${crop.farmName} (${crop.farmCode})` : null,
-        itemId: f.fertilizerId || null,
-        itemName: name0,
-        quantity: null,
-        unit: '',
-        rate: null,
-        amount,
-      };
-      const isListItem = (f.category === 'home' || f.category === 'personal') && f.itemKey;
+      const typeName = f.subTypeLabel || (typeLabel ? typeLabel.en : 'Expense');
+      const title = items.length && lineMode !== 'text' ? autoTitle(items, typeName) : f.desc || typeName;
+      const crop0 = f.category === 'farm' ? f.crop || (f.lines[0] && f.lines[0].crop) : null;
       const d = {
         category: f.category,
-        subType: f.category === 'farm' ? f.subType : isListItem ? f.itemKey : null,
-        subTypeLabel: f.category === 'farm' ? f.subTypeLabel : isListItem ? f.itemName : null,
+        subType: f.subType || null,
+        subTypeLabel: f.subTypeLabel || null,
         childId: null,
         childName: '',
         personId: null,
         personName: '',
-        fertilizerId: f.subType === 'fertilizer' && !multi ? f.fertilizerId || null : null,
-        fertilizerName: f.subType === 'fertilizer' ? (multi ? name : f.itemName || null) : null,
-        title: name,
-        description: '',
+        fertilizerId: null,
+        fertilizerName: f.subType === 'fertilizer' ? [...new Set(items.map((i) => i.itemName))].join(', ') : null,
+        title,
+        description: lineMode === 'text' ? '' : f.desc || '',
         event: f.category === 'event' ? f.event : null,
-        crops: multi ? [...new Map(multi.filter((l) => l.crop).map((l) => [l.crop.id, l.crop])).values()] : crop ? [crop] : [],
-        items: multi ? lineItems : f.category === 'farm' || f.category === 'event' ? [line] : [],
+        crops: f.category === 'farm' ? [...new Map(sections.filter((s) => s.crop).map((s) => [s.crop.id, s.crop])).values()].concat(sections.length ? [] : crop0 ? [crop0] : []) : [],
+        items,
         amount,
         amountPending: !(amount > 0),
         expenseDate: todayISO(),
@@ -380,37 +399,27 @@ export default function SimpleExpense({ navigation, route }) {
       const ref = await createExpense(profile, d);
       if (f.bill) await uploadBill(ref.id, f.bill, profile).catch(() => Alert.alert(L('Bill photo', 'बिलाचा फोटो'), L('The expense was sent, but the photo did not upload. Open the expense to add it again.', 'खर्च पाठवला, पण फोटो अपलोड झाला नाही. खर्च उघडून पुन्हा जोडा.')));
       setDone(true);
-      say(L('Done. Your expense was sent to the admin.', 'झाले. तुमचा खर्च ॲडमिनकडे पाठवला आहे.'), lang);
+      if (voiceOn) say(L('Done. Your expense was sent to the admin.', 'झाले. तुमचा खर्च ॲडमिनकडे पाठवला आहे.'), lang);
     } catch (e) {
       const msg = isDuplicateError(e) ? L('This expense was already sent today.', 'हा खर्च आज आधीच पाठवला आहे.') : e.message;
-      say(msg, lang);
       Alert.alert(L('Not sent', 'पाठवला नाही'), msg);
     } finally {
       setBusy(false);
     }
   };
 
-  // ---------- screen ----------
-  const stepNo = Math.max(0, ['type', 'detail', 'item', 'amount', 'photo', 'confirm'].indexOf(['crop', 'work', 'event'].includes(step) ? 'detail' : step === 'fert' ? 'item' : step));
-  const crumbs = [typeLabel && `${typeLabel.emoji} ${typeLabel.label}`, f.crop && mrName(f.crop.cropName), f.subTypeLabel && mrName(f.subTypeLabel), f.event && mrName(f.event.name), f.lines && f.lines.length ? f.lines.map((l) => mrName(l.itemName)).join(', ') : null, f.amount > 0 && step !== 'amount' ? `₹${f.amount}` : f.asPerBill ? L('as per bill', 'बिलाप्रमाणे') : null].filter(Boolean).join(' · ');
+  // ---------- pieces ----------
+  const stepNo = { type: 0, crop: 1, work: 1, event: 1, what: 1, pick: 2, qty: 2, labour: 2, pumps: 2, more: 2, text: 2, amount: 3, photo: 4, confirm: 5 }[step] || 0;
+  const crumbs = [typeLabel && `${typeLabel.emoji} ${typeLabel.label}`, f.crop && placeName(f.crop.farmName), f.subTypeLabel && mrName(f.subTypeLabel), f.event && mrName(f.event.name), f.lines.length ? `${f.lines.length} ${word}` : null].filter(Boolean).join(' · ');
 
-  const Bubble = () => (
-    <View style={{ flexDirection: 'row', alignItems: 'flex-start', marginTop: 16 }}>
-      <TouchableOpacity onPress={converse} style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: '#E8F5E9', alignItems: 'center', justifyContent: 'center', marginRight: 10 }}>
-        <Ionicons name="volume-high" size={22} color={G} />
-      </TouchableOpacity>
-      <View style={{ flex: 1, backgroundColor: '#fff', borderRadius: 20, borderTopLeftRadius: 4, padding: 13, elevation: 2 }}>
-        <Text style={{ fontSize: 21, fontWeight: '800', color: '#1A1F1C' }}>{question}</Text>
-        {hint ? <Text style={{ fontSize: 13, color: '#6B7570', marginTop: 3 }}>{hint}</Text> : null}
-        {hint2 ? <Text style={{ fontSize: 13, color: '#6B7570', marginTop: 3 }}>{hint2}</Text> : null}
-      </View>
-    </View>
-  );
-  const Option = ({ o, onPress, selected }) => (
-    <TouchableOpacity activeOpacity={0.85} onPress={onPress} style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: selected ? '#E8F5E9' : '#fff', borderWidth: 2, borderColor: selected ? G : '#E3E8E5', borderRadius: 20, padding: 12, marginBottom: 10 }}>
+  const Option = ({ o, onPress }) => (
+    <TouchableOpacity activeOpacity={0.85} onPress={onPress} style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderWidth: 2, borderColor: '#E3E8E5', borderRadius: 20, padding: 12, marginBottom: 10 }}>
       <Text style={{ fontSize: 32, width: 48, textAlign: 'center' }}>{o.emoji}</Text>
-      <Text style={{ flex: 1, fontSize: 19, fontWeight: '800', color: '#1A1F1C' }} numberOfLines={2}>{o.label}</Text>
-      <Ionicons name={selected ? 'checkmark-circle' : 'chevron-forward'} size={24} color={selected ? G : '#9AA39F'} />
+      <View style={{ flex: 1 }}>
+        <Text style={{ fontSize: 19, fontWeight: '800', color: '#1A1F1C' }} numberOfLines={2}>{o.label}</Text>
+        {o.sub ? <Text style={{ fontSize: 12, color: '#6B7570' }}>{o.sub}</Text> : null}
+      </View>
+      <Ionicons name="chevron-forward" size={24} color="#9AA39F" />
     </TouchableOpacity>
   );
   const Tiles = ({ opts, onPick }) => (
@@ -419,10 +428,17 @@ export default function SimpleExpense({ navigation, route }) {
         <TouchableOpacity key={o.key} activeOpacity={0.85} onPress={() => onPick(o)} style={{ width: '48%', backgroundColor: o.bg || '#fff', borderRadius: 22, borderWidth: 2, borderColor: (o.color || '#9AA39F') + '33', alignItems: 'center', paddingVertical: 16, paddingHorizontal: 6, marginBottom: 12 }}>
           <Text style={{ fontSize: 42 }}>{o.emoji}</Text>
           <Text style={{ fontSize: 18, fontWeight: '800', color: o.color || '#1A1F1C', textAlign: 'center' }} numberOfLines={2}>{o.label}</Text>
+          {o.sub ? <Text style={{ fontSize: 12, color: '#6B7570' }}>{o.sub}</Text> : null}
         </TouchableOpacity>
       ))}
     </View>
   );
+  const BigBtn = ({ title, emoji, onPress, primary, disabled }) => (
+    <TouchableOpacity disabled={disabled} onPress={onPress} activeOpacity={0.85} style={{ flex: 1, backgroundColor: primary ? (disabled ? '#B9C4BE' : G) : '#fff', borderWidth: primary ? 0 : 2, borderColor: '#E3E8E5', borderRadius: 22, paddingVertical: 15, alignItems: 'center', marginTop: 12 }}>
+      <Text style={{ fontSize: 18, fontWeight: '800', color: primary ? '#fff' : '#1A1F1C' }}>{emoji ? `${emoji} ` : ''}{title}</Text>
+    </TouchableOpacity>
+  );
+  const setDraft = (p) => setF((s) => ({ ...s, draft: { ...s.draft, ...p } }));
 
   let body = null;
   if (done) {
@@ -431,59 +447,59 @@ export default function SimpleExpense({ navigation, route }) {
         <Text style={{ fontSize: 72 }}>🎉</Text>
         <Text style={{ fontSize: 26, fontWeight: '800', color: '#1A1F1C', marginTop: 8 }}>{L('Expense sent!', 'खर्च पाठवला!')}</Text>
         <Text style={{ fontSize: 15, color: '#6B7570', marginTop: 4, textAlign: 'center' }}>{L('The admin will approve it.', 'ॲडमिन मंजूर करतील.')}</Text>
-        <View style={{ flexDirection: 'row', gap: 12, marginTop: 30 }}>
-          <TouchableOpacity onPress={() => { setDone(false); setF({ category: null, bill: undefined, lines: null }); }} style={{ flex: 1, backgroundColor: G, borderRadius: 22, paddingVertical: 16, alignItems: 'center', flexDirection: 'row', justifyContent: 'center' }}>
-            <Ionicons name="mic" size={22} color="#fff" />
-            <Text style={{ color: '#fff', fontWeight: '800', fontSize: 17, marginLeft: 6 }}>{L('Another', 'आणखी खर्च')}</Text>
-          </TouchableOpacity>
-          <TouchableOpacity onPress={() => navigation.goBack()} style={{ flex: 1, backgroundColor: '#fff', borderWidth: 2, borderColor: '#E3E8E5', borderRadius: 22, paddingVertical: 16, alignItems: 'center', flexDirection: 'row', justifyContent: 'center' }}>
-            <Ionicons name="home" size={22} color="#1A1F1C" />
-            <Text style={{ color: '#1A1F1C', fontWeight: '800', fontSize: 17, marginLeft: 6 }}>{L('Home', 'होम')}</Text>
-          </TouchableOpacity>
+        <View style={{ flexDirection: 'row', gap: 12, marginTop: 20, alignSelf: 'stretch' }}>
+          <BigBtn primary emoji="➕" title={L('Another', 'आणखी खर्च')} onPress={() => { setDone(false); setF({ ...blank, category: null }); }} />
+          <BigBtn emoji="🏠" title={L('Home', 'होम')} onPress={() => navigation.goBack()} />
         </View>
       </View>
     );
   } else if (step === 'type') body = <Tiles opts={typeOpts} onPick={(o) => tap({ category: o.key })} />;
   else if (step === 'crop')
     body = cropOpts.length ? (
-      <View style={{ marginTop: 14 }}>
-        {f.lines && f.lines.length ? <Text style={{ fontSize: 15, color: '#1A1F1C', fontWeight: '700', marginBottom: 10 }}>🧪 {f.lines.filter((l) => !l.crop).map(lineText).join(', ')}</Text> : null}
-        {cropOpts.map((o) => <Option key={o.key} o={o} onPress={() => tap(f.lines && f.lines.length ? { lines: f.lines.map((l) => (l.crop ? l : { ...l, crop: o.crop })) } : { crop: o.crop })} />)}
-      </View>
+      <View style={{ marginTop: 14 }}>{cropOpts.map((o) => <Option key={o.key} o={o} onPress={() => tap({ crop: o.crop, lines: f.lines.map((l) => (l.crop ? l : { ...l, crop: o.crop })) })} />)}</View>
     ) : (
       <Text style={{ marginTop: 20, color: '#6B7570', fontSize: 16 }}>{L('No crop is growing now. Ask the admin to add the crop.', 'सध्या कोणतेही पीक नाही. ॲडमिनला पीक जोडायला सांगा.')}</Text>
     );
   else if (step === 'work') body = <Tiles opts={workOpts} onPick={(o) => tap({ subType: o.key, subTypeLabel: (lists.farmTypes.find((w) => w.key === o.key) || {}).label })} />;
-  else if (step === 'fert')
-    body = (
-      <View style={{ marginTop: 14 }}>
-        {fertOpts.map((o) => <Option key={o.key} o={o} onPress={() => tap({ fertilizerId: o.key, itemName: (lists.fertilizers.find((x) => x.key === o.key) || {}).label })} />)}
-        <Option o={{ emoji: '➕', label: L('Other fertilizer', 'दुसरे खत') }} onPress={() => tap({ itemName: L('Fertilizer', 'खत') })} />
-      </View>
-    );
   else if (step === 'event')
     body = eventOpts.length ? (
       <View style={{ marginTop: 14 }}>{eventOpts.map((o) => <Option key={o.key} o={o} onPress={() => tap({ event: o.event })} />)}</View>
     ) : (
       <Text style={{ marginTop: 20, color: '#6B7570', fontSize: 16 }}>{L('No event is open for you. Ask the admin to add you to the event.', 'तुमच्यासाठी कोणताही कार्यक्रम चालू नाही. ॲडमिनला तुम्हाला कार्यक्रमात जोडायला सांगा.')}</Text>
     );
-  else if (step === 'item')
-    body = other ? (
-      <View style={{ marginTop: 16 }}>
-        <TextInput value={otherText} onChangeText={setOtherText} placeholder={L('Type or say the name', 'नाव टाइप करा किंवा सांगा')} autoFocus style={{ backgroundColor: '#fff', borderRadius: 18, borderWidth: 2, borderColor: G, padding: 14, fontSize: 19 }} />
-        <TouchableOpacity onPress={() => otherText.trim() && tap({ itemName: otherText.trim() })} style={{ backgroundColor: G, borderRadius: 20, paddingVertical: 14, alignItems: 'center', marginTop: 12 }}>
-          <Text style={{ color: '#fff', fontWeight: '800', fontSize: 18 }}>{L('Next', 'पुढे')} ›</Text>
-        </TouchableOpacity>
+  else if (step === 'what') body = <Tiles opts={[...whatOpts, { key: '__other', label: L('Something else', 'दुसरे काही'), emoji: '➕' }]} onPick={(o) => tap(o.key === '__other' ? { whatOther: true } : { subType: o.key, subTypeLabel: o.raw.label })} />;
+  else if (step === 'pick')
+    body = (
+      <View>
+        <Tiles opts={pickOpts.map((o) => ({ ...o, sub: o.raw.defaultRate ? `₹${o.raw.defaultRate} / ${U(o.raw.unit || 'Bag')}` : undefined }))} onPick={(o) => tap({ draft: newLine(f, o.raw) })} />
+        <OtherName L={L} onDone={(name) => tap({ draft: newLine(f, { key: null, label: name }) })} />
       </View>
-    ) : (
-      <Tiles opts={itemOpts} onPick={(o) => (o.key === '__other' ? (turn.current++, stopListening(), stopSpeaking(), setOther(true)) : tap({ itemKey: o.key, itemName: o.raw }))} />
+    );
+  else if (step === 'qty' && f.draft) body = <QtyForm L={L} U={U} lang={lang} d={f.draft} set={setDraft} units={lists.units} needName={lineMode !== 'item'} onSave={() => tap({ __save: f.draft })} BigBtn={BigBtn} />;
+  else if (step === 'labour' && f.draft) body = <LabourForm L={L} lang={lang} d={f.draft} set={setDraft} works={lists.workTypes || []} onSave={() => tap({ __save: f.draft })} BigBtn={BigBtn} />;
+  else if (step === 'pumps' && f.draft) body = <PumpForm L={L} lang={lang} d={f.draft} set={setDraft} onSave={() => tap({ __save: f.draft })} BigBtn={BigBtn} />;
+  else if (step === 'more')
+    body = (
+      <View style={{ marginTop: 14 }}>
+        <LinesCard lines={f.lines} text={lineText} amount={(l) => lineAmount(l)} lang={lang} onRemove={(i) => tap({ lines: f.lines.filter((_, j) => j !== i) })} />
+        <View style={{ flexDirection: 'row', gap: 12 }}>
+          <BigBtn emoji="➕" title={L(`Another ${word}`, `आणखी ${word}`)} onPress={() => tap({ adding: true })} />
+          <BigBtn primary emoji="✅" title={L('Next', 'पुढे')} onPress={() => tap({ more: true })} />
+        </View>
+      </View>
+    );
+  else if (step === 'text')
+    body = (
+      <View style={{ marginTop: 16 }}>
+        <TextInput value={f.desc || ''} onChangeText={(v) => setF((s) => ({ ...s, desc: v }))} placeholder={L('e.g. school fees for June', 'उदा. जूनची शाळेची फी')} multiline style={{ backgroundColor: '#fff', borderRadius: 18, borderWidth: 2, borderColor: G, padding: 14, fontSize: 18, minHeight: 90 }} />
+        <BigBtn primary title={`${L('Next', 'पुढे')} ›`} disabled={!(f.desc || '').trim()} onPress={() => tap({ textDone: true })} />
+      </View>
     );
   else if (step === 'amount')
     body = (
       <View>
         <AmountPad lang={lang} L={L} value={f.pad || ''} setValue={(v) => setF((s) => ({ ...s, pad: v }))} onDone={(n) => tap({ amount: n, asPerBill: false })} />
-        {suggested > 0 ? <Text style={{ textAlign: 'center', color: '#6B7570', fontSize: 12, marginTop: 4 }}>{L('Filled from the usual rates — change it if the bill is different', 'नेहमीच्या दरानुसार भरले — बिल वेगळे असल्यास बदला')}</Text> : null}
-        <TouchableOpacity onPress={() => tap({ asPerBill: true, amount: null })} style={{ marginTop: 10, backgroundColor: '#fff', borderWidth: 2, borderColor: '#E3E8E5', borderRadius: 20, paddingVertical: 14, alignItems: 'center' }}>
+        <TouchableOpacity onPress={() => tap({ asPerBill: true, amount: null })} style={{ marginTop: 6, backgroundColor: '#fff', borderWidth: 2, borderColor: '#E3E8E5', borderRadius: 20, paddingVertical: 14, alignItems: 'center' }}>
           <Text style={{ fontSize: 17, fontWeight: '800', color: '#6B7570' }}>🧾 {L("Don't know — as per bill", 'माहीत नाही — बिलाप्रमाणे')}</Text>
         </TouchableOpacity>
       </View>
@@ -497,19 +513,17 @@ export default function SimpleExpense({ navigation, route }) {
           </View>
           <Text style={{ color: '#fff', fontWeight: '800', fontSize: 22, marginTop: 10 }}>📷 {L('Take photo', 'फोटो काढा')}</Text>
         </TouchableOpacity>
-        <TouchableOpacity activeOpacity={0.85} onPress={() => tap({ bill: null })} style={{ marginTop: 12, backgroundColor: '#fff', borderWidth: 2, borderColor: '#E3E8E5', borderRadius: 22, paddingVertical: 16, alignItems: 'center' }}>
-          <Text style={{ fontSize: 19, fontWeight: '800', color: '#6B7570' }}>🙅 {L('No bill, go on', 'बिल नाही, पुढे चला')}</Text>
-        </TouchableOpacity>
+        <BigBtn emoji="🙅" title={L('No bill, go on', 'बिल नाही, पुढे चला')} onPress={() => tap({ bill: null })} />
       </View>
     );
   else if (step === 'confirm') {
     const rows = [
-      [typeLabel.emoji, L('Type', 'प्रकार'), typeLabel.label, { category: null, crop: null, subType: null, subTypeLabel: null, event: null, itemName: null, itemKey: null, fertilizerId: null, lines: null }],
-      f.crop && [cropEmoji(f.crop.cropName), L('Crop', 'पीक'), `${mrName(f.crop.cropName)} · ${placeName(f.crop.farmName)}`, { crop: null }],
-      ...(f.lines || []).map((l, i) => [cropEmoji(l.crop ? l.crop.cropName : ''), `${i + 1}.`, `${lineText(l)}\n→ ${l.crop ? `${mrName(l.crop.cropName)} · ${placeName(l.crop.farmName)}` : '—'}`, { lines: f.lines.map((x, j) => (j === i ? { ...x, crop: null } : x)) }]),
-      f.subTypeLabel && f.category === 'farm' && !(f.lines && f.lines.length) && [FARM_WORK_EMOJI[f.subType] || '🌾', L('Work', 'काम'), mrName(f.subTypeLabel), { subType: null, subTypeLabel: null, itemName: null, fertilizerId: null }],
-      f.event && ['🎉', L('Event', 'कार्यक्रम'), mrName(f.event.name), { event: null, itemName: null }],
-      f.itemName && f.itemName !== f.subTypeLabel && [itemEmoji(f.itemName), L('What', 'काय'), mrName(f.itemName), { itemName: null, itemKey: null, fertilizerId: null }],
+      [typeLabel.emoji, L('Type', 'प्रकार'), typeLabel.label, { ...blank, category: null }],
+      f.crop && f.category === 'farm' && [cropEmoji(f.crop.cropName), L('Crop', 'पीक'), `${mrName(f.crop.cropName)} · ${placeName(f.crop.farmName)}`, { crop: null, lines: f.lines.map((l) => ({ ...l, crop: null })) }],
+      f.subTypeLabel && [f.category === 'farm' ? FARM_WORK_EMOJI[f.subType] || '🌾' : itemEmoji(f.subTypeLabel), f.category === 'farm' ? L('Work', 'काम') : L('For', 'कशासाठी'), mrName(f.subTypeLabel), { subType: null, subTypeLabel: null, lines: [], more: false, draft: null }],
+      f.event && ['🎉', L('Event', 'कार्यक्रम'), mrName(f.event.name), { event: null, lines: [], more: false }],
+      f.desc && ['📝', L('Details', 'तपशील'), f.desc, { textDone: false }],
+      ...f.lines.map((l, i) => [lineMode === 'labour' ? '👷' : itemEmoji(l.itemName), `${i + 1}.`, `${lineText(l)}${l.crop && f.category === 'farm' && !f.crop ? `\n→ ${mrName(l.crop.cropName)} · ${placeName(l.crop.farmName)}` : ''}`, { lines: f.lines.filter((_, j) => j !== i), more: f.lines.length > 1 }]),
       ['💰', L('Amount', 'रक्कम'), f.asPerBill ? L('As per bill', 'बिलाप्रमाणे') : `₹${f.amount}`, { amount: null, asPerBill: false, pad: '' }],
       ['📅', L('Day', 'दिवस'), L('Today', 'आज'), null],
       ['📷', L('Bill', 'बिल'), f.bill ? L('Photo added ✓', 'फोटो जोडला ✓') : L('No photo', 'फोटो नाही'), { bill: undefined }],
@@ -518,23 +532,23 @@ export default function SimpleExpense({ navigation, route }) {
       <View>
         <View style={{ backgroundColor: '#fff', borderRadius: 24, paddingHorizontal: 14, marginTop: 14, elevation: 2 }}>
           {rows.map(([e, l, v, clear], i) => (
-            <TouchableOpacity key={l} disabled={!clear} onPress={() => tap(clear)} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 11, borderTopWidth: i ? 1 : 0, borderTopColor: '#EEF1EF' }}>
+            <TouchableOpacity key={`${l}${i}`} disabled={!clear} onPress={() => tap(clear)} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 11, borderTopWidth: i ? 1 : 0, borderTopColor: '#EEF1EF' }}>
               <Text style={{ fontSize: 26, width: 40, textAlign: 'center' }}>{e}</Text>
               <Text style={{ fontSize: 13, color: '#6B7570', width: 64 }}>{l}</Text>
-              <Text style={{ flex: 1, fontSize: 17, fontWeight: '800', color: '#1A1F1C' }}>{v}</Text>
+              <Text style={{ flex: 1, fontSize: 16, fontWeight: '800', color: '#1A1F1C' }}>{v}</Text>
               {clear ? <Ionicons name="create-outline" size={18} color="#9AA39F" /> : null}
             </TouchableOpacity>
           ))}
         </View>
         <Text style={{ color: '#6B7570', fontSize: 12, textAlign: 'center', marginTop: 6 }}>{L('Tap a line to change it', 'बदलण्यासाठी ओळीवर टॅप करा')}</Text>
-        <View style={{ flexDirection: 'row', gap: 12, marginTop: 18 }}>
-          <TouchableOpacity onPress={() => tap({ category: null, crop: null, subType: null, subTypeLabel: null, event: null, itemName: null, itemKey: null, fertilizerId: null, amount: null, asPerBill: false, lines: null, pad: '', bill: undefined })} style={{ flex: 1, backgroundColor: '#fff', borderWidth: 3, borderColor: '#E53935', borderRadius: 24, paddingVertical: 14, alignItems: 'center' }}>
-            <Text style={{ fontSize: 32 }}>✖️</Text>
-            <Text style={{ fontSize: 17, fontWeight: '800', color: '#E53935' }}>{L('No, start again', 'नाही, पुन्हा')}</Text>
+        <View style={{ flexDirection: 'row', gap: 12, marginTop: 6 }}>
+          <TouchableOpacity onPress={() => tap({ ...blank, category: null })} style={{ flex: 1, backgroundColor: '#fff', borderWidth: 3, borderColor: '#E53935', borderRadius: 24, paddingVertical: 14, alignItems: 'center', marginTop: 12 }}>
+            <Text style={{ fontSize: 30 }}>✖️</Text>
+            <Text style={{ fontSize: 16, fontWeight: '800', color: '#E53935' }}>{L('No, start again', 'नाही, पुन्हा')}</Text>
           </TouchableOpacity>
-          <TouchableOpacity onPress={submit} disabled={busy} style={{ flex: 1.4, backgroundColor: G, borderRadius: 24, paddingVertical: 14, alignItems: 'center' }}>
-            {busy ? <ActivityIndicator color="#fff" style={{ height: 38 }} /> : <Text style={{ fontSize: 32 }}>✅</Text>}
-            <Text style={{ fontSize: 19, fontWeight: '800', color: '#fff' }}>{L('Yes, send', 'हो, पाठवा')}</Text>
+          <TouchableOpacity onPress={submit} disabled={busy} style={{ flex: 1.4, backgroundColor: G, borderRadius: 24, paddingVertical: 14, alignItems: 'center', marginTop: 12 }}>
+            {busy ? <ActivityIndicator color="#fff" style={{ height: 36 }} /> : <Text style={{ fontSize: 30 }}>✅</Text>}
+            <Text style={{ fontSize: 18, fontWeight: '800', color: '#fff' }}>{L('Yes, send', 'हो, पाठवा')}</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -548,21 +562,13 @@ export default function SimpleExpense({ navigation, route }) {
           <TouchableOpacity onPress={() => navigation.goBack()} style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: '#ffffff26', alignItems: 'center', justifyContent: 'center' }}>
             <Ionicons name="close" size={22} color="#fff" />
           </TouchableOpacity>
-          <Text style={{ flex: 1, color: '#fff', fontSize: 16, fontWeight: '800', marginHorizontal: 10 }} numberOfLines={1}>{crumbs || L('Tell your expense', 'खर्च सांगा')}</Text>
-          <TouchableOpacity
-            onPress={() => {
-              if (voiceOn) {
-                turn.current++;
-                stopListening();
-                stopSpeaking();
-                setMode('idle');
-              }
-              setVoiceOn(!voiceOn);
-            }}
-            style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: '#ffffff26', alignItems: 'center', justifyContent: 'center' }}
-          >
-            <Ionicons name={voiceOn ? 'volume-high' : 'volume-mute'} size={20} color="#fff" />
-          </TouchableOpacity>
+          <Text style={{ flex: 1, color: '#fff', fontSize: 16, fontWeight: '800', marginHorizontal: 10 }} numberOfLines={1}>{crumbs || L('New expense', 'नवीन खर्च')}</Text>
+          {voiceOn ? (
+            <TouchableOpacity onPress={() => (quiet(), setVoiceOn(false))} style={{ height: 40, borderRadius: 20, paddingHorizontal: 12, backgroundColor: '#ffffff26', alignItems: 'center', justifyContent: 'center', flexDirection: 'row' }}>
+              <Ionicons name="volume-mute" size={18} color="#fff" />
+              <Text style={{ color: '#fff', fontWeight: '800', marginLeft: 4 }}>{L('Voice off', 'आवाज बंद')}</Text>
+            </TouchableOpacity>
+          ) : null}
         </View>
         {!done ? (
           <View style={{ flexDirection: 'row', justifyContent: 'center', marginTop: 10 }}>
@@ -572,39 +578,195 @@ export default function SimpleExpense({ navigation, route }) {
           </View>
         ) : null}
       </View>
-      <ScrollView contentContainerStyle={{ paddingHorizontal: 18, paddingBottom: 130 }} keyboardShouldPersistTaps="handled">
-        {!done ? <Bubble /> : null}
+      <ScrollView contentContainerStyle={{ paddingHorizontal: 18, paddingBottom: voiceOn ? 130 : 110 }} keyboardShouldPersistTaps="handled">
+        {!done ? (
+          <View style={{ flexDirection: 'row', alignItems: 'flex-start', marginTop: 16 }}>
+            {voiceOn ? (
+              <TouchableOpacity onPress={converse} style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: '#E8F5E9', alignItems: 'center', justifyContent: 'center', marginRight: 10 }}>
+                <Ionicons name="volume-high" size={22} color={G} />
+              </TouchableOpacity>
+            ) : null}
+            <View style={{ flex: 1, backgroundColor: '#fff', borderRadius: 20, borderTopLeftRadius: voiceOn ? 4 : 20, padding: 13, elevation: 2 }}>
+              <Text style={{ fontSize: 21, fontWeight: '800', color: '#1A1F1C' }}>{question}</Text>
+              {hint ? <Text style={{ fontSize: 13, color: '#6B7570', marginTop: 3 }}>{hint}</Text> : null}
+            </View>
+          </View>
+        ) : null}
         {body}
       </ScrollView>
       {!done ? (
-        <View style={{ position: 'absolute', left: 16, right: 16, bottom: insets.bottom + 14, backgroundColor: '#fff', borderRadius: 26, padding: 12, flexDirection: 'row', alignItems: 'center', elevation: 8 }}>
-          <TouchableOpacity
-            onPress={() => {
-              if (!voiceOn) setVoiceOn(true);
-              else converse();
-            }}
-            style={{ width: 62, height: 62, borderRadius: 31, backgroundColor: mode === 'listening' ? '#E53935' : DK, alignItems: 'center', justifyContent: 'center' }}
-          >
-            <Ionicons name="mic" size={30} color="#fff" />
+        voiceOn ? (
+          <View style={{ position: 'absolute', left: 16, right: 16, bottom: insets.bottom + 14, backgroundColor: '#fff', borderRadius: 26, padding: 12, flexDirection: 'row', alignItems: 'center', elevation: 8 }}>
+            <TouchableOpacity onPress={startVoice} style={{ width: 62, height: 62, borderRadius: 31, backgroundColor: mode === 'listening' ? '#E53935' : DK, alignItems: 'center', justifyContent: 'center' }}>
+              <Ionicons name="mic" size={30} color="#fff" />
+            </TouchableOpacity>
+            <Text style={{ flex: 1, marginLeft: 12, fontSize: 15, color: '#1A1F1C', fontWeight: mode === 'listening' ? '800' : '400' }} numberOfLines={2}>
+              {mode === 'listening' ? (heard ? `${L('Heard', 'ऐकले')}: "${heard}"` : L('Listening… speak now', 'ऐकत आहे… बोला')) : mode === 'speaking' ? L('Speaking…', 'बोलत आहे…') : L('Tap the microphone to speak', 'बोलण्यासाठी माइकवर टॅप करा')}
+            </Text>
+          </View>
+        ) : (
+          <TouchableOpacity onPress={startVoice} activeOpacity={0.85} style={{ position: 'absolute', right: 18, bottom: insets.bottom + 18, height: 56, borderRadius: 28, paddingHorizontal: 18, backgroundColor: DK, flexDirection: 'row', alignItems: 'center', elevation: 8 }}>
+            <Ionicons name="mic" size={24} color="#fff" />
+            <Text style={{ color: '#fff', fontWeight: '800', fontSize: 16, marginLeft: 6 }}>{L('Speak', 'बोला')}</Text>
           </TouchableOpacity>
-          <Text style={{ flex: 1, marginLeft: 12, fontSize: 15, color: '#1A1F1C', fontWeight: mode === 'listening' ? '800' : '400' }} numberOfLines={2}>
-            {mode === 'listening'
-              ? heard
-                ? `${L('Heard', 'ऐकले')}: "${heard}"`
-                : L('Listening… speak now', 'ऐकत आहे… बोला')
-              : mode === 'speaking'
-              ? L('Speaking…', 'बोलत आहे…')
-              : !voiceOn
-              ? L('Voice is off. Tap the microphone to speak.', 'आवाज बंद आहे. बोलण्यासाठी माइकवर टॅप करा.')
-              : L('Tap the microphone to speak', 'बोलण्यासाठी माइकवर टॅप करा')}
-          </Text>
-        </View>
+        )
       ) : null}
     </View>
   );
 }
 
-// big number pad; the amount is shown large with Marathi digits
+// ---------- small forms ----------
+const box = { backgroundColor: '#fff', borderRadius: 18, borderWidth: 2, borderColor: '#E3E8E5', padding: 12, fontSize: 18 };
+function Counter({ value, set, lang, step = 1 }) {
+  const n = Number(value) || 0;
+  const show = (x) => (lang === 'mr' ? mrDigits(String(x)) : String(x));
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center' }}>
+      <TouchableOpacity onPress={() => set(String(Math.max(0, r2(n - step))))} style={{ width: 62, height: 62, borderRadius: 31, backgroundColor: '#fff', borderWidth: 2, borderColor: '#E3E8E5', alignItems: 'center', justifyContent: 'center' }}>
+        <Ionicons name="remove" size={30} color="#1A1F1C" />
+      </TouchableOpacity>
+      <TextInput value={String(value)} onChangeText={(v) => set(v.replace(/[^0-9.]/g, ''))} keyboardType="decimal-pad" style={{ width: 110, textAlign: 'center', fontSize: 40, fontWeight: '800', color: G }} placeholder={show(0)} />
+      <TouchableOpacity onPress={() => set(String(r2(n + step)))} style={{ width: 62, height: 62, borderRadius: 31, backgroundColor: G, alignItems: 'center', justifyContent: 'center' }}>
+        <Ionicons name="add" size={30} color="#fff" />
+      </TouchableOpacity>
+    </View>
+  );
+}
+function Money({ label, value, set }) {
+  return (
+    <View style={{ marginTop: 14 }}>
+      <Text style={{ fontSize: 14, color: '#6B7570', fontWeight: '700', marginBottom: 4 }}>{label}</Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center', ...box }}>
+        <Text style={{ fontSize: 22, fontWeight: '800', color: '#6B7570', marginRight: 6 }}>₹</Text>
+        <TextInput value={String(value || '')} onChangeText={(v) => set(v.replace(/[^0-9.]/g, ''))} keyboardType="decimal-pad" style={{ flex: 1, fontSize: 22, fontWeight: '800', color: '#1A1F1C', padding: 0 }} placeholder="0" />
+      </View>
+    </View>
+  );
+}
+function Total({ d, L }) {
+  const a = lineAmount(d);
+  return a > 0 ? (
+    <View style={{ marginTop: 12, backgroundColor: '#E8F5E9', borderRadius: 18, padding: 12, alignItems: 'center' }}>
+      <Text style={{ fontSize: 13, color: '#1B7F5A', fontWeight: '700' }}>{L('Amount', 'रक्कम')}</Text>
+      <Text style={{ fontSize: 30, fontWeight: '800', color: '#1B7F5A' }}>₹{a.toLocaleString('en-IN')}</Text>
+    </View>
+  ) : null;
+}
+function OtherName({ L, onDone }) {
+  const [open, setOpen] = useState(false);
+  const [v, setV] = useState('');
+  if (!open)
+    return (
+      <TouchableOpacity onPress={() => setOpen(true)} style={{ backgroundColor: '#fff', borderWidth: 2, borderColor: '#E3E8E5', borderRadius: 20, paddingVertical: 14, alignItems: 'center' }}>
+        <Text style={{ fontSize: 17, fontWeight: '800', color: '#1A1F1C' }}>➕ {L('Something else (type the name)', 'दुसरे काही (नाव लिहा)')}</Text>
+      </TouchableOpacity>
+    );
+  return (
+    <View>
+      <TextInput value={v} onChangeText={setV} autoFocus placeholder={L('Name', 'नाव')} style={{ ...box, borderColor: G }} />
+      <TouchableOpacity disabled={!v.trim()} onPress={() => onDone(v.trim())} style={{ backgroundColor: v.trim() ? G : '#B9C4BE', borderRadius: 20, paddingVertical: 14, alignItems: 'center', marginTop: 10 }}>
+        <Text style={{ color: '#fff', fontWeight: '800', fontSize: 18 }}>{L('Next', 'पुढे')} ›</Text>
+      </TouchableOpacity>
+    </View>
+  );
+}
+// item + quantity (bags…) + rate → amount
+function QtyForm({ L, U, lang, d, set, units, needName, onSave, BigBtn }) {
+  const unitOpts = [...new Set([d.unit, ...(units || []).map((u) => u.key), 'Nos', 'Brass', 'Trip'].filter(Boolean))].slice(0, 7);
+  const ok = String(d.itemName || '').trim() && (Number(d.qty) > 0 || Number(d.amount) > 0 || needName);
+  return (
+    <View style={{ marginTop: 14 }}>
+      {needName ? (
+        <TextInput value={d.itemName} onChangeText={(v) => set({ itemName: v })} placeholder={L('What? e.g. rice, sugar', 'काय? उदा. तांदूळ, साखर')} style={{ ...box, marginBottom: 14 }} />
+      ) : (
+        <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
+          <Text style={{ fontSize: 34, marginRight: 10 }}>{itemEmoji(d.itemName)}</Text>
+          <Text style={{ fontSize: 22, fontWeight: '800', color: '#1A1F1C', flex: 1 }}>{mrName(d.itemName)}</Text>
+        </View>
+      )}
+      <Text style={{ fontSize: 14, color: '#6B7570', fontWeight: '700', textAlign: 'center', marginBottom: 6 }}>{d.unit ? L(`How many ${d.unit}?`, `किती ${U(d.unit)}?`) : L('How many?', 'किती?')}</Text>
+      <Counter value={d.qty} set={(v) => set({ qty: v })} lang={lang} />
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', marginTop: 10 }}>
+        {unitOpts.map((u) => (
+          <TouchableOpacity key={u} onPress={() => set({ unit: u })} style={{ paddingHorizontal: 14, paddingVertical: 8, borderRadius: 16, margin: 4, backgroundColor: d.unit === u ? G : '#fff', borderWidth: 2, borderColor: d.unit === u ? G : '#E3E8E5' }}>
+            <Text style={{ fontWeight: '800', color: d.unit === u ? '#fff' : '#1A1F1C' }}>{U(u)}</Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+      <Money label={d.unit ? L(`Rate per ${d.unit}`, `एका ${U(d.unit)}चा दर`) : L('Rate', 'दर')} value={d.rate} set={(v) => set({ rate: v })} />
+      {!(Number(d.qty) > 0 && Number(d.rate) > 0) ? <Money label={L('or the amount', 'किंवा एकूण रक्कम')} value={d.amount} set={(v) => set({ amount: v })} /> : <Total d={d} L={L} />}
+      <BigBtn primary emoji="✓" title={L('Save', 'ठीक आहे')} disabled={!ok} onPress={onSave} />
+    </View>
+  );
+}
+// labourer: name, work, days, rate per day
+function LabourForm({ L, lang, d, set, works, onSave, BigBtn }) {
+  const ok = String(d.itemName || '').trim() && (lineAmount(d) > 0 || Number(d.amount) > 0);
+  return (
+    <View style={{ marginTop: 14 }}>
+      <Text style={{ fontSize: 14, color: '#6B7570', fontWeight: '700', marginBottom: 4 }}>👷 {L("Labourer's name", 'मजुराचे नाव')}</Text>
+      <TextInput value={d.itemName} onChangeText={(v) => set({ itemName: v })} placeholder={L('e.g. Ramesh', 'उदा. रमेश')} style={box} />
+      {works.length ? (
+        <>
+          <Text style={{ fontSize: 14, color: '#6B7570', fontWeight: '700', marginTop: 14, marginBottom: 4 }}>🛠️ {L('Work done', 'काय काम केले')}</Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+            {works.map((w) => (
+              <TouchableOpacity key={w.key} onPress={() => set({ workId: w.key, workName: w.label })} style={{ paddingHorizontal: 14, paddingVertical: 9, borderRadius: 16, marginRight: 8, marginBottom: 8, backgroundColor: d.workId === w.key ? G : '#fff', borderWidth: 2, borderColor: d.workId === w.key ? G : '#E3E8E5' }}>
+                <Text style={{ fontWeight: '800', fontSize: 15, color: d.workId === w.key ? '#fff' : '#1A1F1C' }}>{mrName(w.label)}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        </>
+      ) : null}
+      <Text style={{ fontSize: 14, color: '#6B7570', fontWeight: '700', textAlign: 'center', marginTop: 14, marginBottom: 6 }}>📅 {L('How many days?', 'किती दिवस?')}</Text>
+      <Counter value={d.qty} set={(v) => set({ qty: v })} lang={lang} step={0.5} />
+      <Money label={L('Rate per day', 'रोजचा दर')} value={d.rate} set={(v) => set({ rate: v })} />
+      <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
+        {[300, 400, 500, 600].map((x) => (
+          <TouchableOpacity key={x} onPress={() => set({ rate: String(x) })} style={{ flex: 1, backgroundColor: Number(d.rate) === x ? G : '#fff', borderRadius: 14, paddingVertical: 8, alignItems: 'center', borderWidth: 2, borderColor: Number(d.rate) === x ? G : '#E3E8E5' }}>
+            <Text style={{ fontWeight: '800', color: Number(d.rate) === x ? '#fff' : '#1A1F1C' }}>₹{x}</Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+      <Total d={d} L={L} />
+      <BigBtn primary emoji="✓" title={L('Save labourer', 'मजूर जतन करा')} disabled={!ok} onPress={onSave} />
+    </View>
+  );
+}
+// spray: pumps × ml per pump; amount optional
+function PumpForm({ L, lang, d, set, onSave, BigBtn }) {
+  return (
+    <View style={{ marginTop: 14 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
+        <Text style={{ fontSize: 34, marginRight: 10 }}>🐛</Text>
+        <Text style={{ fontSize: 22, fontWeight: '800', color: '#1A1F1C', flex: 1 }}>{mrName(d.itemName)}</Text>
+      </View>
+      <Text style={{ fontSize: 14, color: '#6B7570', fontWeight: '700', textAlign: 'center', marginBottom: 6 }}>{L('How many pumps?', 'किती पंप?')}</Text>
+      <Counter value={d.pumps} set={(v) => set({ pumps: v })} lang={lang} />
+      <Text style={{ fontSize: 14, color: '#6B7570', fontWeight: '700', marginTop: 14, marginBottom: 4 }}>{L('ml per pump', 'एका पंपाला ml')}</Text>
+      <TextInput value={String(d.mlPerPump || '')} onChangeText={(v) => set({ mlPerPump: v.replace(/[^0-9.]/g, '') })} keyboardType="decimal-pad" placeholder="e.g. 30" style={box} />
+      {pumpsMl(d) > 0 ? <Text style={{ textAlign: 'center', color: G, fontWeight: '800', fontSize: 16, marginTop: 8 }}>= {pumpsMl(d)} ml</Text> : null}
+      <BigBtn primary emoji="✓" title={L('Save', 'ठीक आहे')} disabled={!(Number(d.pumps) > 0)} onPress={onSave} />
+    </View>
+  );
+}
+function LinesCard({ lines, text, amount, onRemove }) {
+  return (
+    <View style={{ backgroundColor: '#fff', borderRadius: 22, paddingHorizontal: 14, elevation: 2 }}>
+      {lines.map((l, i) => (
+        <View key={i} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 11, borderTopWidth: i ? 1 : 0, borderTopColor: '#EEF1EF' }}>
+          <Text style={{ fontSize: 15, fontWeight: '800', color: '#1A1F1C', flex: 1 }}>{i + 1}. {text(l)}</Text>
+          {amount(l) > 0 ? <Text style={{ fontWeight: '800', color: '#1B7F5A', marginHorizontal: 8 }}>₹{amount(l).toLocaleString('en-IN')}</Text> : null}
+          <TouchableOpacity onPress={() => onRemove(i)} hitSlop={10}>
+            <Ionicons name="trash-outline" size={18} color="#E53935" />
+          </TouchableOpacity>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+// big number pad
 function AmountPad({ lang, L, value, setValue, onDone }) {
   const n = Number(value) || 0;
   const press = (k) => {
@@ -613,7 +775,6 @@ function AmountPad({ lang, L, value, setValue, onDone }) {
     if (value.length >= 8) return;
     setValue((value + k).replace(/^0+/, ''));
   };
-  const add = (x) => setValue(String(n + x));
   const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'del', '0', 'ok'];
   const shown = n ? n.toLocaleString('en-IN') : '0';
   return (
@@ -622,7 +783,7 @@ function AmountPad({ lang, L, value, setValue, onDone }) {
         <Text style={{ fontSize: 44, fontWeight: '800', color: G }}>₹ {lang === 'mr' ? mrDigits(shown) : shown}</Text>
         <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
           {[100, 500, 1000].map((x) => (
-            <TouchableOpacity key={x} onPress={() => add(x)} style={{ backgroundColor: '#F1F5F2', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 6 }}>
+            <TouchableOpacity key={x} onPress={() => setValue(String(n + x))} style={{ backgroundColor: '#F1F5F2', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 6 }}>
               <Text style={{ fontWeight: '800', fontSize: 14 }}>+{x.toLocaleString('en-IN')}</Text>
             </TouchableOpacity>
           ))}
@@ -630,12 +791,11 @@ function AmountPad({ lang, L, value, setValue, onDone }) {
       </View>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', marginTop: 14 }}>
         {keys.map((k) => (
-          <TouchableOpacity key={k} onPress={() => press(k)} activeOpacity={0.7} style={{ width: '31.5%', height: 60, borderRadius: 18, marginBottom: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: k === 'ok' ? (n > 0 ? G : '#B9C4BE') : '#fff', elevation: k === 'ok' ? 0 : 1 }}>
+          <TouchableOpacity key={k} onPress={() => press(k)} activeOpacity={0.7} style={{ width: '31.5%', height: 58, borderRadius: 18, marginBottom: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: k === 'ok' ? (n > 0 ? G : '#B9C4BE') : '#fff', elevation: k === 'ok' ? 0 : 1 }}>
             {k === 'del' ? <Ionicons name="backspace-outline" size={26} color="#1A1F1C" /> : k === 'ok' ? <Ionicons name="checkmark" size={30} color="#fff" /> : <Text style={{ fontSize: 26, fontWeight: '800', color: '#1A1F1C' }}>{k}</Text>}
           </TouchableOpacity>
         ))}
       </View>
-      <Text style={{ textAlign: 'center', color: '#6B7570', fontSize: 12 }}>{L('Press ✓ when the amount is right', 'रक्कम बरोबर असल्यास ✓ दाबा')}</Text>
     </View>
   );
 }

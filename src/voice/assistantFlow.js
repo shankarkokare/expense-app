@@ -31,8 +31,9 @@ export async function runAssistant(ctx) {
   if (greet) await io.say(summaryText(profile, ctx.data, lang));
 
   // ---------- raise expenses: asked again after each one ----------
+  // (not for the admin: the admin's voice assistant only reviews approvals)
   let first = true;
-  while (await askYes(io, lang, first ? T.raise : T.raiseAnother)) {
+  while (profile.role !== 'admin' && (await askYes(io, lang, first ? T.raise : T.raiseAnother))) {
     first = false;
     await raiseExpense(ctx);
   }
