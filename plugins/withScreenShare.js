@@ -7,8 +7,8 @@ module.exports = function withScreenShare(config) {
     let src = c.modResults.contents;
     if (!src.includes('WebRTCModuleOptions')) {
       const kotlin = c.modResults.language === 'kt';
-      src = src.replace(/(\npackage [^\n]+\n)/, `$1\nimport com.oney.WebRTCModule.WebRTCModuleOptions${kotlin ? '' : ';'}\n`);
-      src = src.replace(/(super\.onCreate\(\)\s*;?)/, `$1\n    WebRTCModuleOptions.getInstance().enableMediaProjectionService = true${kotlin ? '' : ';'}`);
+      src = src.replace(/^(package [^\n]+\n)/m, `$1\nimport com.oney.WebRTCModule.WebRTCModuleOptions${kotlin ? '' : ';'}\n`);
+      src = src.replace(/super\.onCreate\(\)(;?)/, `super.onCreate()$1\n    WebRTCModuleOptions.getInstance().enableMediaProjectionService = true${kotlin ? '' : ';'}`);
     }
     c.modResults.contents = src;
     return c;
