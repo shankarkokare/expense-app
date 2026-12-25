@@ -71,11 +71,22 @@ export function setAutoNames(names) {
   AUTO = next;
   cache.clear();
 }
-const LC = [['ksh', 'क्ष'], ['chh', 'छ'], ['kh', 'ख'], ['gh', 'घ'], ['ch', 'च'], ['jh', 'झ'], ['th', 'थ'], ['dh', 'ध'], ['ph', 'फ'], ['bh', 'भ'], ['sh', 'श'], ['ll', 'ळ'], ['k', 'क'], ['g', 'ग'], ['c', 'क'], ['j', 'ज'], ['t', 'त'], ['d', 'द'], ['n', 'न'], ['p', 'प'], ['b', 'ब'], ['m', 'म'], ['y', 'य'], ['r', 'र'], ['l', 'ल'], ['v', 'व'], ['w', 'व'], ['s', 'स'], ['h', 'ह'], ['f', 'फ'], ['z', 'झ'], ['q', 'क'], ['x', 'क्स']];
+const LC = [['D', 'ड'], ['L', 'ळ'], ['ksh', 'क्ष'], ['chh', 'छ'], ['kh', 'ख'], ['gh', 'घ'], ['ch', 'च'], ['jh', 'झ'], ['th', 'थ'], ['dh', 'ध'], ['ph', 'फ'], ['bh', 'भ'], ['sh', 'श'], ['ll', 'ळ'], ['k', 'क'], ['g', 'ग'], ['c', 'क'], ['j', 'ज'], ['t', 'त'], ['d', 'द'], ['n', 'न'], ['p', 'प'], ['b', 'ब'], ['m', 'म'], ['y', 'य'], ['r', 'र'], ['l', 'ल'], ['v', 'व'], ['w', 'व'], ['s', 'स'], ['h', 'ह'], ['f', 'फ'], ['z', 'झ'], ['q', 'क'], ['x', 'क्स']];
 const LV = [['aa', 'आ', 'ा'], ['ai', 'ऐ', 'ै'], ['au', 'औ', 'ौ'], ['ee', 'ई', 'ी'], ['oo', 'ऊ', 'ू'], ['a', 'अ', ''], ['i', 'इ', 'ि'], ['u', 'उ', 'ु'], ['e', 'ए', 'े'], ['o', 'ओ', 'ो']];
+// common words in Marathi farm and place names, spelt the usual way
+const PLACE_WORDS = {
+  mala: 'मळा', mal: 'माळ', maal: 'माळ', mali: 'माळी', khoda: 'खोडा', khod: 'खोड', wadi: 'वाडी', vadi: 'वाडी', wada: 'वाडा', vada: 'वाडा', odha: 'ओढा', odhya: 'ओढ्या',
+  vihir: 'विहीर', vihira: 'विहिरी', nadi: 'नदी', kath: 'काठ', kaath: 'काठ', shet: 'शेत', sheti: 'शेती', varacha: 'वरचा', varcha: 'वरचा', varachi: 'वरची', khalcha: 'खालचा', khalacha: 'खालचा', khalchi: 'खालची',
+  madhla: 'मधला', madhala: 'मधला', navin: 'नवीन', juna: 'जुना', juni: 'जुनी', motha: 'मोठा', mothe: 'मोठे', lahan: 'लहान', bandh: 'बांध', bandha: 'बांधा', tale: 'तळे', tal: 'तळ', talav: 'तलाव', talao: 'तलाव',
+  dongar: 'डोंगर', mal_: 'माळ', patil: 'पाटील', rasta: 'रस्ता', ghar: 'घर', ghara: 'घरा', javal: 'जवळ', jawal: 'जवळ', samor: 'समोर', mage: 'मागे', pudhe: 'पुढे', kona: 'कोना', bag: 'बाग', baag: 'बाग', plot: 'प्लॉट', gat: 'गट', number: 'नंबर', no: 'नं',
+  kopra: 'कोपरा', pat: 'पाट', patthar: 'पठार', pathar: 'पठार', ran: 'रान', raan: 'रान', vasti: 'वस्ती', wasti: 'वस्ती', gaon: 'गाव', gav: 'गाव', khet: 'खेत', kurn: 'कुरण', kuran: 'कुरण', ambe: 'आंबे', amba: 'आंबा', limb: 'लिंब', vad: 'वड', pimpal: 'पिंपळ',
+};
 export function latinToDev(s) {
   return String(s || '').replace(/[A-Za-z]+/g, (word) => {
-    const w = word.toLowerCase();
+    const w0 = word.toLowerCase();
+    if (PLACE_WORDS[w0]) return PLACE_WORDS[w0];
+    // Marathi habits: "d" before the last vowel is ड (khoda → खोडा), a final "la" is ळा (mala → मळा)
+    const w = w0.replace(/d(?=[aeiou]$)/, 'D').replace(/([aeiou])l(?=a$)/, '$1L');
     let out = '';
     let i = 0;
     while (i < w.length) {
