@@ -122,8 +122,21 @@ export default function SimpleExpense({ navigation, route }) {
   const saveDraft = (d) =>
     setF((s) => {
       const line = { ...d, crop: d.crop || s.crop || null };
-      return { ...s, lines: [...s.lines, line], draft: null, adding: false };
+      return { ...s, lines: [...s.lines, line], draft: null, adding: false, fi: 0 };
     });
+  // forms are asked one box at a time by voice
+  const works = lists.workTypes || [];
+  const fieldsOf = (st) =>
+    st === 'free' ? ['name', 'qty', 'know', 'amt'] : st === 'qty' ? (lineMode !== 'item' ? ['name', 'qty', 'rate'] : ['qty', 'rate']) : st === 'labour' ? (works.length ? ['name', 'work', 'days', 'rate'] : ['name', 'days', 'rate']) : st === 'pumps' ? ['pumps', 'ml'] : [];
+  const field = fieldsOf(step)[f.fi || 0] || null;
+  const unitWord = f.draft && f.draft.unit ? U(f.draft.unit) : '';
+  const fieldQ = {
+    free: { name: L('What is the expense for?', 'कशासाठी खर्च?'), qty: L('How much? e.g. 2 pieces', 'किती? उदा. दोन नग'), know: L('Do you know the amount?', 'रक्कम माहीत आहे का?'), amt: L('How many rupees?', 'किती रुपये?') },
+    qty: { name: L('What did you buy?', 'काय घेतले?'), qty: unitWord ? L(`How many ${f.draft.unit}?`, `किती ${unitWord}?`) : L('How many?', 'किती?'), rate: unitWord ? L(`Rate per ${f.draft.unit}? Say "don't know" to skip`, `एका ${unitWord}चा दर किती? माहीत नसल्यास "माहीत नाही" म्हणा`) : L('What is the rate?', 'दर किती?') },
+    labour: { name: L("Labourer's name?", 'मजुराचे नाव?'), work: L('What work?', 'कोणते काम केले?'), days: L('How many days?', 'किती दिवस?'), rate: L('Rate per day?', 'रोजचा दर किती?') },
+    pumps: { pumps: L('How many pumps?', 'किती पंप?'), ml: L('How many ml per pump?', 'एका पंपाला किती ml?') },
+  }[step];
+  const fieldQuestion = fieldQ && field ? fieldQ[field] : null;
 
   const typeLabel = f.category ? typeOpts.find((t) => t.key === f.category) : null;
   const word = lineMode === 'labour' ? L('labourer', 'मजूर') : f.subType === 'fertilizer' ? L('fertilizer', 'खत') : L('item', 'वस्तू');
@@ -200,15 +213,38 @@ export default function SimpleExpense({ navigation, route }) {
       if (!o && !(name && name.length >= 2)) return null;
       const d = newLine(f, o || { key: null, label: name });
       if (n && n > 0 && n < 10000) d.qty = String(n);
-      return { draft: d };
+      // the quantity was said too: ask the next box
+      return { draft: d, fi: n && n > 0 && n < 10000 && lineMode === 'item' ? 1 : 0 };
     }
+    const fi = f.fi || 0;
+    const nextOrSave = (d) => (fi + 1 >= fieldsOf(step).length ? { __save: d } : { __draft: d, fi: fi + 1 });
+    const words = (freeText(alts) || '').replace(/[\d₹,.]+|रुपये|रुपया|rupees?/gi, '').trim();
     if (step === 'qty' && f.draft) {
-      if (!n) return null;
-      return { __save: { ...f.draft, qty: String(n) } };
+      if (field === 'name') return words ? { __draft: { itemName: words }, fi: fi + 1 } : null;
+      if (field === 'qty') {
+        if (!n) return null;
+        const d = { ...f.draft, qty: String(n) };
+        return Number(d.rate) > 0 ? { __save: d } : { __draft: { qty: String(n) }, fi: fi + 1 };
+      }
+      if (field === 'rate') {
+        if (n) return { __save: { ...f.draft, rate: String(n) } };
+        if (has(text, BILL_WORDS) || yesNo(alts) === false) return { __save: f.draft };
+        return null;
+      }
     }
     if (step === 'pumps' && f.draft) {
       if (!n) return null;
-      return { __save: { ...f.draft, pumps: String(n) }, __keep: true };
+      return field === 'pumps' ? nextOrSave({ ...f.draft, pumps: String(n) }) : { __save: { ...f.draft, mlPerPump: String(n) } };
+    }
+    if (step === 'labour' && f.draft && field !== 'name') {
+      if (field === 'work') {
+        const k = pickOption(alts, works.map((w) => ({ key: w.key, label: w.label, words: [w.label, mrName(w.label)] })));
+        const w = k ? works.find((x) => x.key === k) : null;
+        return { __draft: w ? { workId: w.key, workName: w.label } : {}, fi: fi + 1 };
+      }
+      if (!n) return null;
+      if (field === 'days') return { __draft: { qty: String(n) }, fi: fi + 1 };
+      if (field === 'rate') return { __save: { ...f.draft, rate: String(n) } };
     }
     if (step === 'labour' && f.draft) {
       // "Ramesh 5 days 400"
@@ -221,9 +257,11 @@ export default function SimpleExpense({ navigation, route }) {
         .filter((w) => w && !spokenNumber([w]))
         .join(' ')
         .trim();
+      if (!name && !days) return null;
       const d = { ...f.draft, itemName: name || f.draft.itemName, ...(days ? { qty: String(days) } : {}), ...(rate ? { rate: String(rate) } : {}) };
-      if (d.itemName && Number(d.qty) > 0 && Number(d.rate) > 0) return { __save: d };
-      return { draft: d };
+      if (d.itemName && days && Number(d.rate) > 0) return { __save: d };
+      // just the name: ask the next box
+      return { __draft: d, fi: days ? fieldsOf('labour').indexOf('rate') : fi + 1 };
     }
     if (step === 'more') {
       const yn = yesNo(alts);
@@ -233,9 +271,20 @@ export default function SimpleExpense({ navigation, route }) {
     }
     if (step === 'free') {
       const t = (freeText(alts) || '').trim();
-      if (!t) return null;
-      const amt = /(रुपये|rupee|₹)/i.test(t) ? spokenNumber([t.split(/रुपये|rupees?|₹/i)[0].split(/\s+/).slice(-3).join(' ')]) : null;
-      return { freeName: f.freeName || t.replace(/[\d₹,.]+|रुपये|रुपया|rupees?/gi, '').trim(), ...(amt ? { freeAmount: String(amt) } : {}) };
+      if (field === 'name') return t ? { freeName: t, fi: 1 } : null;
+      if (field === 'qty') return t ? { freeQty: t, fi: 2 } : null;
+      if (field === 'know') {
+        const yn = yesNo(alts);
+        if (n) return { freeAmount: String(n), freeDone: true, amount: n, asPerBill: false, fi: 0 };
+        if (yn === true) return { fi: 3 };
+        if (yn === false || has(text, BILL_WORDS)) return { freeDone: true, amount: null, asPerBill: true, fi: 0 };
+        return null;
+      }
+      if (field === 'amt') {
+        if (n) return { freeAmount: String(n), freeDone: true, amount: n, asPerBill: false, fi: 0 };
+        if (has(text, BILL_WORDS)) return { freeDone: true, amount: null, asPerBill: true, fi: 0 };
+        return null;
+      }
     }
     if (step === 'text') {
       const t = freeText(alts);
@@ -260,7 +309,8 @@ export default function SimpleExpense({ navigation, route }) {
   };
 
   const apply = (patch) => {
-    const { __camera, __submit, __change, __save, __keep, ...rest } = patch;
+    const { __camera, __submit, __change, __save, __keep, __draft, ...rest } = patch;
+    if (__draft) setF((s) => ({ ...s, draft: { ...s.draft, ...__draft } }));
     if (__save && !__keep) saveDraft(__save);
     else if (__save && __keep) setF((s) => ({ ...s, draft: __save }));
     if (Object.keys(rest).length) setF((s) => ({ ...s, ...rest }));
@@ -271,6 +321,7 @@ export default function SimpleExpense({ navigation, route }) {
 
   // ---------- the conversation (only when voice is on) ----------
   const spokenQuestion = () => {
+    if (fieldQuestion) return (f.fi || 0) === 0 && step === 'qty' && f.draft && f.draft.itemName ? `${mrName(f.draft.itemName)}. ${fieldQuestion}` : fieldQuestion;
     const names = (o) => o.slice(0, 4).map((x) => x.label).join(', ');
     if (step === 'crop' && cropOpts.length > 1) return `${question} ${names(cropOpts)}`;
     if (step === 'event' && eventOpts.length > 1) return `${question} ${names(eventOpts)}`;
@@ -316,7 +367,7 @@ export default function SimpleExpense({ navigation, route }) {
     const t = setTimeout(converse, 300);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step, voiceOn, done, f.draft ? 1 : 0]);
+  }, [step, voiceOn, done, f.draft ? 1 : 0, f.fi || 0]);
   useEffect(
     () => () => {
       alive.current = false;
@@ -336,6 +387,26 @@ export default function SimpleExpense({ navigation, route }) {
     quiet();
     apply(patch);
   };
+  // a small microphone after a text box: fills that box with what is said
+  const listenInto = async (cb) => {
+    if (!(await micPermission())) return Alert.alert(L('Microphone', 'मायक्रोफोन'), L('Allow the microphone to speak.', 'बोलण्यासाठी मायक्रोफोनला परवानगी द्या.'));
+    quiet();
+    const my = turn.current;
+    setMode('listening');
+    setHeard('');
+    const { alts } = await listenOnce(lang, 9000);
+    if (turn.current !== my) return;
+    setMode('idle');
+    if (alts.length) cb(freeText(alts) || alts[0], alts);
+  };
+  const Mic = ({ onText, numeric }) => (
+    <TouchableOpacity
+      onPress={() => listenInto((t, alts) => onText(numeric ? String(spokenNumber(alts) || '') : t))}
+      style={{ width: 52, height: 52, borderRadius: 26, marginLeft: 8, backgroundColor: mode === 'listening' ? '#E53935' : DK, alignItems: 'center', justifyContent: 'center' }}
+    >
+      <Ionicons name="mic" size={24} color="#fff" />
+    </TouchableOpacity>
+  );
   const startVoice = async () => {
     if (!(await micPermission())) return Alert.alert(L('Microphone', 'मायक्रोफोन'), L('Allow the microphone to speak.', 'बोलण्यासाठी मायक्रोफोनला परवानगी द्या.'));
     if (voiceOn) converse();
@@ -494,13 +565,13 @@ export default function SimpleExpense({ navigation, route }) {
   else if (step === 'pick')
     body = (
       <View>
-        <Tiles opts={pickOpts.map((o) => ({ ...o, sub: o.raw.defaultRate ? `₹${o.raw.defaultRate} / ${U(o.raw.unit || 'Bag')}` : undefined }))} onPick={(o) => tap({ draft: newLine(f, o.raw) })} />
-        <OtherName L={L} onDone={(name) => tap({ draft: newLine(f, { key: null, label: name }) })} />
+        <Tiles opts={pickOpts.map((o) => ({ ...o, sub: o.raw.defaultRate ? `₹${o.raw.defaultRate} / ${U(o.raw.unit || 'Bag')}` : undefined }))} onPick={(o) => tap({ draft: newLine(f, o.raw), fi: 0 })} />
+        <OtherName L={L} Mic={Mic} open={!!f.otherOpen} setOpen={(v) => setF((s) => ({ ...s, otherOpen: v }))} onDone={(name) => tap({ draft: newLine(f, { key: null, label: name }), fi: 0, otherOpen: false })} />
       </View>
     );
-  else if (step === 'qty' && f.draft) body = <QtyForm L={L} U={U} lang={lang} d={f.draft} set={setDraft} units={lists.units} needName={lineMode !== 'item'} onSave={() => tap({ __save: f.draft })} BigBtn={BigBtn} />;
-  else if (step === 'labour' && f.draft) body = <LabourForm L={L} lang={lang} d={f.draft} set={setDraft} works={lists.workTypes || []} onSave={() => tap({ __save: f.draft })} BigBtn={BigBtn} />;
-  else if (step === 'pumps' && f.draft) body = <PumpForm L={L} lang={lang} d={f.draft} set={setDraft} onSave={() => tap({ __save: f.draft })} BigBtn={BigBtn} />;
+  else if (step === 'qty' && f.draft) body = <QtyForm L={L} U={U} lang={lang} Mic={Mic} field={voiceOn ? field : null} d={f.draft} set={setDraft} units={lists.units} needName={lineMode !== 'item'} onSave={() => tap({ __save: f.draft })} BigBtn={BigBtn} />;
+  else if (step === 'labour' && f.draft) body = <LabourForm L={L} lang={lang} Mic={Mic} field={voiceOn ? field : null} d={f.draft} set={setDraft} works={lists.workTypes || []} onSave={() => tap({ __save: f.draft })} BigBtn={BigBtn} />;
+  else if (step === 'pumps' && f.draft) body = <PumpForm L={L} lang={lang} Mic={Mic} field={voiceOn ? field : null} d={f.draft} set={setDraft} onSave={() => tap({ __save: f.draft })} BigBtn={BigBtn} />;
   else if (step === 'more')
     body = (
       <View style={{ marginTop: 14 }}>
@@ -515,13 +586,22 @@ export default function SimpleExpense({ navigation, route }) {
     body = (
       <View style={{ marginTop: 14 }}>
         <Text style={{ fontSize: 14, color: '#6B7570', fontWeight: '700', marginBottom: 4 }}>📝 {L('Expense', 'खर्च')} *</Text>
-        <TextInput value={f.freeName || ''} onChangeText={(v) => setF((s) => ({ ...s, freeName: v }))} placeholder={L('e.g. tractor repair, rope, tarpaulin', 'उदा. ट्रॅक्टर दुरुस्ती, दोरी, ताडपत्री')} style={{ backgroundColor: '#fff', borderRadius: 18, borderWidth: 2, borderColor: '#E3E8E5', padding: 12, fontSize: 18 }} />
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <TextInput value={f.freeName || ''} onChangeText={(v) => setF((s) => ({ ...s, freeName: v }))} placeholder={L('e.g. tractor repair, rope, tarpaulin', 'उदा. ट्रॅक्टर दुरुस्ती, दोरी, ताडपत्री')} style={{ flex: 1, backgroundColor: '#fff', borderRadius: 18, borderWidth: 2, borderColor: voiceOn && field === 'name' ? G : '#E3E8E5', padding: 12, fontSize: 18 }} />
+          <Mic onText={(t) => setF((s) => ({ ...s, freeName: t }))} />
+        </View>
         <Text style={{ fontSize: 14, color: '#6B7570', fontWeight: '700', marginTop: 14, marginBottom: 4 }}>🔢 {L('Quantity', 'किती')}</Text>
-        <TextInput value={f.freeQty || ''} onChangeText={(v) => setF((s) => ({ ...s, freeQty: v }))} placeholder={L('e.g. 2 pieces, 10 metres', 'उदा. २ नग, १० मीटर')} style={{ backgroundColor: '#fff', borderRadius: 18, borderWidth: 2, borderColor: '#E3E8E5', padding: 12, fontSize: 18 }} />
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <TextInput value={f.freeQty || ''} onChangeText={(v) => setF((s) => ({ ...s, freeQty: v }))} placeholder={L('e.g. 2 pieces, 10 metres', 'उदा. २ नग, १० मीटर')} style={{ flex: 1, backgroundColor: '#fff', borderRadius: 18, borderWidth: 2, borderColor: voiceOn && field === 'qty' ? G : '#E3E8E5', padding: 12, fontSize: 18 }} />
+          <Mic onText={(t) => setF((s) => ({ ...s, freeQty: t }))} />
+        </View>
         <Text style={{ fontSize: 14, color: '#6B7570', fontWeight: '700', marginTop: 14, marginBottom: 4 }}>💰 {L('Amount (optional)', 'रक्कम (माहीत असल्यास)')}</Text>
-        <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderRadius: 18, borderWidth: 2, borderColor: '#E3E8E5', padding: 12 }}>
-          <Text style={{ fontSize: 22, fontWeight: '800', color: '#6B7570', marginRight: 6 }}>₹</Text>
-          <TextInput value={f.freeAmount || ''} onChangeText={(v) => setF((s) => ({ ...s, freeAmount: v.replace(/[^0-9.]/g, '') }))} keyboardType="decimal-pad" placeholder="0" style={{ flex: 1, fontSize: 22, fontWeight: '800', padding: 0, color: '#1A1F1C' }} />
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderRadius: 18, borderWidth: 2, borderColor: voiceOn && (field === 'amt' || field === 'know') ? G : '#E3E8E5', padding: 12 }}>
+            <Text style={{ fontSize: 22, fontWeight: '800', color: '#6B7570', marginRight: 6 }}>₹</Text>
+            <TextInput value={f.freeAmount || ''} onChangeText={(v) => setF((s) => ({ ...s, freeAmount: v.replace(/[^0-9.]/g, '') }))} keyboardType="decimal-pad" placeholder="0" style={{ flex: 1, fontSize: 22, fontWeight: '800', padding: 0, color: '#1A1F1C' }} />
+          </View>
+          <Mic numeric onText={(t) => setF((s) => ({ ...s, freeAmount: t }))} />
         </View>
         <BigBtn
           primary
@@ -534,7 +614,10 @@ export default function SimpleExpense({ navigation, route }) {
   else if (step === 'text')
     body = (
       <View style={{ marginTop: 16 }}>
-        <TextInput value={f.desc || ''} onChangeText={(v) => setF((s) => ({ ...s, desc: v }))} placeholder={L('e.g. school fees for June', 'उदा. जूनची शाळेची फी')} multiline style={{ backgroundColor: '#fff', borderRadius: 18, borderWidth: 2, borderColor: G, padding: 14, fontSize: 18, minHeight: 90 }} />
+        <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
+          <TextInput value={f.desc || ''} onChangeText={(v) => setF((s) => ({ ...s, desc: v }))} placeholder={L('e.g. school fees for June', 'उदा. जूनची शाळेची फी')} multiline style={{ flex: 1, backgroundColor: '#fff', borderRadius: 18, borderWidth: 2, borderColor: G, padding: 14, fontSize: 18, minHeight: 90 }} />
+          <Mic onText={(t) => setF((s) => ({ ...s, desc: t }))} />
+        </View>
         <BigBtn primary title={`${L('Next', 'पुढे')} ›`} disabled={!(f.desc || '').trim()} onPress={() => tap({ textDone: true })} />
       </View>
     );
@@ -633,6 +716,7 @@ export default function SimpleExpense({ navigation, route }) {
             <View style={{ flex: 1, backgroundColor: '#fff', borderRadius: 20, borderTopLeftRadius: voiceOn ? 4 : 20, padding: 13, elevation: 2 }}>
               <Text style={{ fontSize: 21, fontWeight: '800', color: '#1A1F1C' }}>{question}</Text>
               {hint ? <Text style={{ fontSize: 13, color: '#6B7570', marginTop: 3 }}>{hint}</Text> : null}
+              {voiceOn && fieldQuestion ? <Text style={{ fontSize: 16, color: G, fontWeight: '800', marginTop: 6 }}>🎤 {fieldQuestion}</Text> : null}
             </View>
           </View>
         ) : null}
@@ -648,7 +732,7 @@ export default function SimpleExpense({ navigation, route }) {
               {mode === 'listening' ? (heard ? `${L('Heard', 'ऐकले')}: "${heard}"` : L('Listening… speak now', 'ऐकत आहे… बोला')) : mode === 'speaking' ? L('Speaking…', 'बोलत आहे…') : L('Tap the microphone to speak', 'बोलण्यासाठी माइकवर टॅप करा')}
             </Text>
           </View>
-        ) : (
+        ) : ['free', 'text', 'qty', 'labour', 'pumps'].includes(step) || f.otherOpen ? null : (
           <TouchableOpacity onPress={startVoice} activeOpacity={0.85} style={{ position: 'absolute', right: 18, bottom: insets.bottom + 18, height: 56, borderRadius: 28, paddingHorizontal: 18, backgroundColor: DK, flexDirection: 'row', alignItems: 'center', elevation: 8 }}>
             <Ionicons name="mic" size={24} color="#fff" />
             <Text style={{ color: '#fff', fontWeight: '800', fontSize: 16, marginLeft: 6 }}>{L('Speak', 'बोला')}</Text>
@@ -696,8 +780,7 @@ function Total({ d, L }) {
     </View>
   ) : null;
 }
-function OtherName({ L, onDone }) {
-  const [open, setOpen] = useState(false);
+function OtherName({ L, Mic, open, setOpen, onDone }) {
   const [v, setV] = useState('');
   if (!open)
     return (
@@ -707,7 +790,10 @@ function OtherName({ L, onDone }) {
     );
   return (
     <View>
-      <TextInput value={v} onChangeText={setV} autoFocus placeholder={L('Name', 'नाव')} style={{ ...box, borderColor: G }} />
+      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+        <TextInput value={v} onChangeText={setV} autoFocus placeholder={L('Name', 'नाव')} style={{ ...box, flex: 1, borderColor: G }} />
+        <Mic onText={setV} />
+      </View>
       <TouchableOpacity disabled={!v.trim()} onPress={() => onDone(v.trim())} style={{ backgroundColor: v.trim() ? G : '#B9C4BE', borderRadius: 20, paddingVertical: 14, alignItems: 'center', marginTop: 10 }}>
         <Text style={{ color: '#fff', fontWeight: '800', fontSize: 18 }}>{L('Next', 'पुढे')} ›</Text>
       </TouchableOpacity>
@@ -715,13 +801,17 @@ function OtherName({ L, onDone }) {
   );
 }
 // item + quantity (bags…) + rate → amount
-function QtyForm({ L, U, lang, d, set, units, needName, onSave, BigBtn }) {
+function QtyForm({ L, U, lang, Mic, field, d, set, units, needName, onSave, BigBtn }) {
+  const on = (k) => (field === k ? { borderColor: G } : null);
   const unitOpts = [...new Set([d.unit, ...(units || []).map((u) => u.key), 'Nos', 'Brass', 'Trip'].filter(Boolean))].slice(0, 7);
   const ok = String(d.itemName || '').trim() && (Number(d.qty) > 0 || Number(d.amount) > 0 || needName);
   return (
     <View style={{ marginTop: 14 }}>
       {needName ? (
-        <TextInput value={d.itemName} onChangeText={(v) => set({ itemName: v })} placeholder={L('What? e.g. rice, sugar', 'काय? उदा. तांदूळ, साखर')} style={{ ...box, marginBottom: 14 }} />
+        <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 14 }}>
+          <TextInput value={d.itemName} onChangeText={(v) => set({ itemName: v })} placeholder={L('What? e.g. rice, sugar', 'काय? उदा. तांदूळ, साखर')} style={{ ...box, flex: 1, ...on('name') }} />
+          <Mic onText={(t) => set({ itemName: t })} />
+        </View>
       ) : (
         <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
           <Text style={{ fontSize: 34, marginRight: 10 }}>{itemEmoji(d.itemName)}</Text>
@@ -744,12 +834,16 @@ function QtyForm({ L, U, lang, d, set, units, needName, onSave, BigBtn }) {
   );
 }
 // labourer: name, work, days, rate per day
-function LabourForm({ L, lang, d, set, works, onSave, BigBtn }) {
+function LabourForm({ L, lang, Mic, field, d, set, works, onSave, BigBtn }) {
+  const on = (k) => (field === k ? { borderColor: G } : null);
   const ok = String(d.itemName || '').trim() && (lineAmount(d) > 0 || Number(d.amount) > 0);
   return (
     <View style={{ marginTop: 14 }}>
       <Text style={{ fontSize: 14, color: '#6B7570', fontWeight: '700', marginBottom: 4 }}>👷 {L("Labourer's name", 'मजुराचे नाव')}</Text>
-      <TextInput value={d.itemName} onChangeText={(v) => set({ itemName: v })} placeholder={L('e.g. Ramesh', 'उदा. रमेश')} style={box} />
+      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+        <TextInput value={d.itemName} onChangeText={(v) => set({ itemName: v })} placeholder={L('e.g. Ramesh', 'उदा. रमेश')} style={{ ...box, flex: 1, ...on('name') }} />
+        <Mic onText={(t) => set({ itemName: t.replace(/[\d₹,.]+/g, '').trim() })} />
+      </View>
       {works.length ? (
         <>
           <Text style={{ fontSize: 14, color: '#6B7570', fontWeight: '700', marginTop: 14, marginBottom: 4 }}>🛠️ {L('Work done', 'काय काम केले')}</Text>
@@ -778,7 +872,7 @@ function LabourForm({ L, lang, d, set, works, onSave, BigBtn }) {
   );
 }
 // spray: pumps × ml per pump; amount optional
-function PumpForm({ L, lang, d, set, onSave, BigBtn }) {
+function PumpForm({ L, lang, Mic, field, d, set, onSave, BigBtn }) {
   return (
     <View style={{ marginTop: 14 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
@@ -788,7 +882,10 @@ function PumpForm({ L, lang, d, set, onSave, BigBtn }) {
       <Text style={{ fontSize: 14, color: '#6B7570', fontWeight: '700', textAlign: 'center', marginBottom: 6 }}>{L('How many pumps?', 'किती पंप?')}</Text>
       <Counter value={d.pumps} set={(v) => set({ pumps: v })} lang={lang} />
       <Text style={{ fontSize: 14, color: '#6B7570', fontWeight: '700', marginTop: 14, marginBottom: 4 }}>{L('ml per pump', 'एका पंपाला ml')}</Text>
-      <TextInput value={String(d.mlPerPump || '')} onChangeText={(v) => set({ mlPerPump: v.replace(/[^0-9.]/g, '') })} keyboardType="decimal-pad" placeholder="e.g. 30" style={box} />
+      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+        <TextInput value={String(d.mlPerPump || '')} onChangeText={(v) => set({ mlPerPump: v.replace(/[^0-9.]/g, '') })} keyboardType="decimal-pad" placeholder="e.g. 30" style={{ ...box, flex: 1, ...(field === 'ml' ? { borderColor: G } : null) }} />
+        <Mic numeric onText={(t) => set({ mlPerPump: t })} />
+      </View>
       {pumpsMl(d) > 0 ? <Text style={{ textAlign: 'center', color: G, fontWeight: '800', fontSize: 16, marginTop: 8 }}>= {pumpsMl(d)} ml</Text> : null}
       <BigBtn primary emoji="✓" title={L('Save', 'ठीक आहे')} disabled={!(Number(d.pumps) > 0)} onPress={onSave} />
     </View>
