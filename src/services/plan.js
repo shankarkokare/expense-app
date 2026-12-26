@@ -82,6 +82,7 @@ export async function deleteLoanPayment(loan, profile, p) {
   await deleteDoc(doc(db, 'bankLoans', loan.id, 'payments', p.id));
   return updateDoc(doc(db, 'bankLoans', loan.id), { principalPending: Math.round(((Number(loan.principalPending) || 0) + (Number(p.principal) || 0)) * 100) / 100, ...by(profile) });
 }
+export const setMoneyAccess = (uid, on) => updateDoc(doc(db, 'users', uid), { moneyAccess: !!on, statusUpdatedAt: serverTimestamp() });
 export const setLoanAccess = (uid, on) => updateDoc(doc(db, 'users', uid), { loanAccess: !!on, statusUpdatedAt: serverTimestamp() });
 
 // ---------- admin purchase: an estimated need becomes a paid expense of the event ----------

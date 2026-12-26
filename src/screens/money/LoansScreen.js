@@ -5,7 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../context/AuthContext';
 import { useLoans, useMoneyEntries, useReceivedFunds, useMasterItems } from '../../hooks';
 import { holdingsOf } from '../../utils/shares';
-import { canInvest } from '../../utils/access';
+import { canInvest, canMoney } from '../../utils/access';
 import { cachedPrices } from '../../utils/sharePrice';
 import { useLayout } from '../../components/ui';
 import { Screen, Grid, Card, Chips, Button, Title, Input, Empty, Loader, styles as ui } from '../../components/ui';
@@ -43,6 +43,12 @@ export default function LoansScreen({ navigation, route, group = 'money' }) {
   React.useEffect(() => {
     if (route?.params?.section) navigation.navigate('MoneySection', { section: route.params.section });
   }, [route?.params?.section]);
+  if (group === 'money' && !canMoney(profile))
+    return (
+      <Screen>
+        <Empty text="Money is not switched on for you. Ask the admin to give you access." />
+      </Screen>
+    );
   if (group === 'invest' && !canInvest(profile))
     return (
       <Screen>

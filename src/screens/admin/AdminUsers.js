@@ -4,7 +4,7 @@ import { Text } from '../../i18n/Text';
 import { Ionicons } from '@expo/vector-icons';
 import { useUsers } from '../../hooks';
 import { setUserStatus, setSupervisorUsers, setInvestAccess } from '../../services/db';
-import { setLoanAccess } from '../../services/plan';
+import { setLoanAccess, setMoneyAccess } from '../../services/plan';
 import { Screen, Grid, Card, Chips, Badge, Button, Empty, Loader, styles as ui } from '../../components/ui';
 import { colors, USER_STATUS } from '../../theme';
 import { fmtDate } from '../../utils/format';
@@ -129,6 +129,16 @@ function UserCard({ u, allUsers }) {
             <Text style={{ fontSize: 11, color: colors.muted }}>{u.loanAccess ? 'Sees and manages all bank loans' : 'Loans hidden for this person'}</Text>
           </View>
           <Switch value={!!u.loanAccess} onValueChange={(on) => setLoanAccess(u.id, on).catch((e) => Alert.alert('Could not change', e.message))} trackColor={{ true: '#3C4A43', false: '#D5DBD8' }} thumbColor="#fff" />
+        </View>
+      ) : null}
+      {u.role === 'user' && u.status === 'approved' ? (
+        <View style={[ui.row, { marginTop: 8, backgroundColor: '#E0F7FA', borderRadius: 14, paddingHorizontal: 12, paddingVertical: 8 }]}>
+          <Ionicons name="wallet-outline" size={18} color="#00838F" style={{ marginRight: 8 }} />
+          <View style={{ flex: 1 }}>
+            <Text style={{ fontWeight: '700', color: colors.text }}>Money access</Text>
+            <Text style={{ fontSize: 11, color: colors.muted }}>{u.moneyAccess ? 'Sees Money: lent, borrowed, received funds, pocket money' : 'Money hidden for this person'}</Text>
+          </View>
+          <Switch value={!!u.moneyAccess} onValueChange={(on) => setMoneyAccess(u.id, on).catch((e) => Alert.alert('Could not change', e.message))} trackColor={{ true: '#00838F', false: '#D5DBD8' }} thumbColor="#fff" />
         </View>
       ) : null}
       {u.role === 'supervisor' && u.status === 'approved' ? <SupervisorAccess sup={u} allUsers={allUsers} /> : null}

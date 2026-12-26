@@ -2564,5 +2564,9 @@ export default {
  "Stop share": "शेअर थांबवा",
  "You are sharing your screen": "तुम्ही तुमची स्क्रीन शेअर करत आहात",
  "{0} is sharing their screen": "{0} त्यांची स्क्रीन शेअर करत आहेत",
- "Screen sharing works on calls started with this version of the app. Please call again.": "स्क्रीन शेअर या नवीन आवृत्तीतून सुरू केलेल्या कॉलमध्येच चालते. कृपया पुन्हा कॉल करा."
+ "Screen sharing works on calls started with this version of the app. Please call again.": "स्क्रीन शेअर या नवीन आवृत्तीतून सुरू केलेल्या कॉलमध्येच चालते. कृपया पुन्हा कॉल करा.",
+ "Money access": "पैसे विभाग प्रवेश",
+ "Sees Money: lent, borrowed, received funds, pocket money": "पैसे विभाग दिसतो: उसने दिलेले, घेतलेले, मिळालेला निधी, पॉकेट मनी",
+ "Money hidden for this person": "या व्यक्तीसाठी पैसे विभाग लपवलेला",
+ "Money is not switched on for you. Ask the admin to give you access.": "तुमच्यासाठी पैसे विभाग सुरू केलेला नाही. ॲडमिनला प्रवेश देण्यास सांगा."
 };
