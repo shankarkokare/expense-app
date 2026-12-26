@@ -74,6 +74,7 @@ import { useAutoSmsSync } from '../services/sms';
 import EmiReminder from '../components/EmiReminder';
 import VoiceAssistant from '../components/VoiceAssistant';
 import SimpleExpense from '../screens/user/SimpleExpense';
+import SimpleMoney from '../screens/user/SimpleMoney';
 import SpeechEvents from '../components/SpeechEvents';
 import AutoNames from '../components/AutoNames';
 import MoreScreen from '../screens/common/MoreScreen';
@@ -202,6 +203,7 @@ export default function RootNavigator() {
       <Stack.Screen name="LoanForm" component={LoanForm} options={({ route }) => ({ title: route.params?.loan ? 'Edit Entry' : 'Lend / Borrow Entry' })} />
       <Stack.Screen name="LoanDetail" component={LoanDetail} options={{ title: 'Entry' }} />
       <Stack.Screen name="SimpleExpense" component={SimpleExpense} options={{ headerShown: false }} />
+      <Stack.Screen name="SimpleMoney" component={SimpleMoney} options={{ headerShown: false }} />
       <Stack.Screen name="NewRequest" component={NewRequest} options={({ route }) => ({ title: route.params?.eventId ? 'Add Event Expense' : 'New Expense Request' })} />
       <Stack.Screen name="EventDetail" component={EventDetail} options={{ title: 'Event' }} />
       <Stack.Screen name="EventManage" component={EventManage} options={{ title: 'Event management' }} />
