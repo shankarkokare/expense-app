@@ -4,6 +4,7 @@ import { Text } from '../i18n/Text';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { RTCPeerConnection, RTCIceCandidate, RTCSessionDescription, RTCView, mediaDevices, MediaStream } from 'react-native-webrtc';
+import { notifyCall } from '../services/push';
 import { ICE_SERVERS, RING_SECONDS, newCallRef, startCallDoc, setCallStatus, answerCall, watchCall, addCandidate, watchCandidates, watchIncoming, setSharing } from '../services/calls';
 import { colors } from '../theme';
 
@@ -122,6 +123,8 @@ export default function CallProvider({ profile, children }) {
   const [speaker, setSpeaker] = useState(false);
   const [camOff, setCamOff] = useState(false);
   const [secs, setSecs] = useState(0);
+  // the call keeps going while its screen is put away (Back button, or while sharing the screen)
+  const [minimized, setMinimized] = useState(false);
   const pc = useRef(null);
   const unsubs = useRef([]);
   const ringTimer = useRef(null);
@@ -163,6 +166,7 @@ export default function CallProvider({ profile, children }) {
     localRef.current = null;
     setLocal(null);
     setRemote(null);
+    setMinimized(false);
     setRemoteVideo(null);
     setPeerSharing(false);
     setSharingOn(false);
@@ -241,6 +245,8 @@ export default function CallProvider({ profile, children }) {
       const p = newPeer(ref.id, 'callerCandidates', 'calleeCandidates', stream);
       const o = tuneOpus(await p.createOffer());
       await startCallDoc(ref, profile, peer, type, o);
+      // ring their phone even if the app is closed
+      notifyCall(peer.id, profile.name, type, ref.id);
       await p.setLocalDescription(o);
       setCall({ id: ref.id, peer, type, role: 'caller', status: 'ringing' });
       unsubs.current.push(
@@ -366,10 +372,16 @@ export default function CallProvider({ profile, children }) {
       tr.addEventListener && tr.addEventListener('ended', () => stopShare());
       setSharingOn(true);
       setSharing(call.id, profile.id).catch(() => {});
+      // put the call away so the app (or any other app) can be shown
+      setMinimized(true);
     } catch (e) {
       if (!/denied|cancel|permission/i.test(String(e && e.message))) Alert.alert('Share screen', String((e && e.message) || e));
     }
   };
+  // when the other person starts sharing, bring the call back to show their screen
+  useEffect(() => {
+    if (peerSharing) setMinimized(false);
+  }, [peerSharing]);
   const toggleSpeaker = () => {
     callAudio.speaker(!speaker);
     setSpeaker(!speaker);
@@ -433,8 +445,11 @@ export default function CallProvider({ profile, children }) {
       </Modal>
 
       {/* in a call */}
-      <Modal visible={!!call} animationType="fade" statusBarTranslucent onRequestClose={() => finish('ended')}>
+      <Modal visible={!!call && !minimized} animationType="fade" statusBarTranslucent onRequestClose={() => setMinimized(true)}>
         <View style={{ flex: 1, backgroundColor: isVideo ? '#1d2622' : '#0E5E43' }}>
+          <TouchableOpacity onPress={() => setMinimized(true)} hitSlop={10} style={{ position: 'absolute', top: insets.top + 8, left: 14, zIndex: 5, width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(0,0,0,0.3)', alignItems: 'center', justifyContent: 'center' }}>
+            <Ionicons name="chevron-down" size={24} color="#fff" />
+          </TouchableOpacity>
           {peerSharing && remoteVideo ? (
             <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: '#000' }}>
               <RTCView streamURL={remoteVideo.toURL()} style={{ flex: 1 }} objectFit="contain" />
@@ -476,6 +491,27 @@ export default function CallProvider({ profile, children }) {
           </View>
         </View>
       </Modal>
+      {/* call put away: a bar on top of every screen, tap to go back to the call */}
+      {call && minimized ? (
+        <View style={{ position: 'absolute', top: insets.top + 6, left: 12, right: 12, zIndex: 999, elevation: 20, backgroundColor: sharing ? '#C62828' : '#0E5E43', borderRadius: 22, flexDirection: 'row', alignItems: 'center', paddingVertical: 8, paddingHorizontal: 12 }}>
+          <TouchableOpacity onPress={() => setMinimized(false)} style={{ flex: 1, flexDirection: 'row', alignItems: 'center' }}>
+            <Ionicons name={sharing ? 'phone-portrait-outline' : 'call'} size={18} color="#fff" />
+            <Text style={{ color: '#fff', fontWeight: '800', marginLeft: 8, flex: 1 }} numberOfLines={1}>
+              {sharing ? 'Sharing screen · ' : ''}
+              {call.peer.name} · {statusText}
+            </Text>
+            <Text style={{ color: 'rgba(255,255,255,0.85)', fontSize: 12, marginRight: 8 }}>Tap to return</Text>
+          </TouchableOpacity>
+          {sharing ? (
+            <TouchableOpacity onPress={stopShare} style={{ backgroundColor: 'rgba(255,255,255,0.2)', borderRadius: 14, paddingHorizontal: 10, paddingVertical: 6, marginRight: 6 }}>
+              <Text style={{ color: '#fff', fontWeight: '800', fontSize: 12 }}>Stop share</Text>
+            </TouchableOpacity>
+          ) : null}
+          <TouchableOpacity onPress={() => finish('ended')} style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: '#E53935', alignItems: 'center', justifyContent: 'center' }}>
+            <Ionicons name="call" size={16} color="#fff" style={{ transform: [{ rotate: '135deg' }] }} />
+          </TouchableOpacity>
+        </View>
+      ) : null}
     </CallCtx.Provider>
   );
 }

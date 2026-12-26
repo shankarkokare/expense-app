@@ -7,6 +7,7 @@ import RootNavigator from './src/navigation/RootNavigator';
 import { navRef } from './src/navigation/navRef';
 import { getLang, setLang, onLang, loadSavedLang, setCustomNames } from './src/i18n';
 import { watchTranslations } from './src/services/db';
+import { registerPush } from './src/services/push';
 
 // Language follows the user's profile (English / मराठी); the screens are rebuilt when it changes
 function Root() {
@@ -26,6 +27,10 @@ function Root() {
       setNamesVer((v) => v + 1);
     });
   }, [approved]);
+  // this phone can be rung for calls even when the app is closed
+  useEffect(() => {
+    if (approved && profile) registerPush(profile);
+  }, [approved, profile && profile.id]);
   useEffect(() => {
     if (profile && profile.language) setLang(profile.language);
   }, [profile && profile.language]);

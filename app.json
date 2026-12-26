@@ -46,7 +46,13 @@
           "microphonePermission": "Allow My Family Manager to use your microphone for calls"
         }
       ],
-      "./plugins/withScreenShare"
+      "./plugins/withScreenShare",
+      [
+        "expo-notifications",
+        {
+          "color": "#1B7F5A"
+        }
+      ]
     ],
     "extra": {
       "eas": {

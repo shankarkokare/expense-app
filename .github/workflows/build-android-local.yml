@@ -45,6 +45,19 @@ jobs:
       - name: Match package versions to this Expo version
         run: npx expo install expo-local-authentication expo-secure-store && npx expo install --check || true
 
+      - name: Add Firebase push settings (if the secret is set)
+        env:
+          GSJ: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GSJ" ]; then
+            printf '%s' "$GSJ" > google-services.json
+            git -c user.email=ci@local -c user.name=ci add -f google-services.json
+            git -c user.email=ci@local -c user.name=ci commit -qm "ci: push settings" || true
+            echo "Push settings added"
+          else
+            echo "GOOGLE_SERVICES_JSON secret not set: calls will not ring a closed app"
+          fi
+
       - name: Build the APK here (local EAS build)
         run: eas build --platform android --profile preview --local --non-interactive --output ./expense-manager.apk
 

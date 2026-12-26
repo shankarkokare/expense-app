@@ -62,7 +62,7 @@ export default function SimpleHome({ navigation }) {
     return <Tile key={k} emoji={t.emoji} label={L(t.en, t.mr)} color={t.color} bg={t.bg} onPress={() => start(k, false)} />;
   };
   const extra = [
-    canLoans(profile) ? <Tile key="loans" emoji="🏦" label={L('Loans', 'कर्जे')} color="#6D4C41" bg="#EFEBE9" onPress={() => navigation.navigate('BankLoans')} /> : null,
+    canLoans(profile) ? <Tile key="loans" emoji="🏦" label={L('Loans', 'कर्जे')} color="#6D4C41" bg="#EFEBE9" onPress={() => navigation.navigate('SimpleLoan')} /> : null,
     canMoney(profile) ? <Tile key="money" emoji="👛" label={L('Money', 'पैसे')} color="#00838F" bg="#E0F7FA" onPress={() => navigation.navigate('SimpleMoney')} /> : null,
   ].filter(Boolean);
   const rows = [

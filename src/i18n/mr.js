@@ -2568,5 +2568,7 @@ export default {
  "Money access": "पैसे विभाग प्रवेश",
  "Sees Money: lent, borrowed, received funds, pocket money": "पैसे विभाग दिसतो: उसने दिलेले, घेतलेले, मिळालेला निधी, पॉकेट मनी",
  "Money hidden for this person": "या व्यक्तीसाठी पैसे विभाग लपवलेला",
- "Money is not switched on for you. Ask the admin to give you access.": "तुमच्यासाठी पैसे विभाग सुरू केलेला नाही. ॲडमिनला प्रवेश देण्यास सांगा."
+ "Money is not switched on for you. Ask the admin to give you access.": "तुमच्यासाठी पैसे विभाग सुरू केलेला नाही. ॲडमिनला प्रवेश देण्यास सांगा.",
+ "Tap to return": "परत जाण्यासाठी टॅप करा",
+ "Sharing screen": "स्क्रीन शेअर चालू"
 };

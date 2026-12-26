@@ -33,6 +33,12 @@ service cloud.firestore {
       allow create, update: if isAdmin();
     }
 
+    // push tokens so a call can ring a phone when the app is closed
+    match /pushTokens/{uid} {
+      allow read: if approved();
+      allow write: if request.auth != null && request.auth.uid == uid;
+    }
+
     // Marathi names for expense / item names (admin keeps the list)
     match /meta/translations {
       allow get: if approved();
