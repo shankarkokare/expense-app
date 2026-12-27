@@ -63,3 +63,34 @@ export async function askBiometric(reason = 'Unlock My Family Manager') {
     return false;
   }
 }
+
+// ---------- quick login on a phone used before ----------
+// After a password login, the email and password are kept in this phone's secure storage (Android Keystore).
+// On this phone the login screen then offers the MPIN / fingerprint; a new phone always asks for the password.
+const QUICK = 'quick_login_v1';
+// just logged in (password or quick login): don't ask for the MPIN again straight away
+let justIn = 0;
+export const markJustLoggedIn = () => (justIn = Date.now());
+export const justLoggedIn = () => Date.now() - justIn < 60 * 1000;
+export async function saveQuickLogin(uid, email, password) {
+  try {
+    await SecureStore.setItemAsync(QUICK, JSON.stringify({ uid, email, password }));
+  } catch {}
+}
+export async function getQuickLogin() {
+  try {
+    const q = JSON.parse((await SecureStore.getItemAsync(QUICK)) || 'null');
+    if (!q || !q.uid || !q.email || !q.password) return null;
+    const st = await lockSettings(q.uid);
+    return st.hasMpin || st.biometric ? { ...q, settings: st } : null;
+  } catch {
+    return null;
+  }
+}
+export async function updateQuickPassword(uid, password) {
+  try {
+    const q = JSON.parse((await SecureStore.getItemAsync(QUICK)) || 'null');
+    if (q && q.uid === uid) await SecureStore.setItemAsync(QUICK, JSON.stringify({ ...q, password }));
+  } catch {}
+}
+export const clearQuickLogin = () => SecureStore.deleteItemAsync(QUICK).catch(() => {});

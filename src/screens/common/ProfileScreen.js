@@ -3,7 +3,7 @@ import { Alert, View, TouchableOpacity, Switch } from 'react-native';
 import { Text } from '../../i18n/Text';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../theme';
-import { lockSettings, setMpin, clearMpin, setBiometric, biometricKind, askBiometric } from '../../services/appLock';
+import { lockSettings, setMpin, clearMpin, setBiometric, biometricKind, askBiometric, updateQuickPassword } from '../../services/appLock';
 import { EmailAuthProvider, reauthenticateWithCredential, updatePassword } from 'firebase/auth';
 import { auth } from '../../firebase';
 import { APP_BUILD, APP_BUILD_NOTE } from '../../version';
@@ -86,6 +86,7 @@ export default function ProfileScreen() {
       const u = auth.currentUser;
       await reauthenticateWithCredential(u, EmailAuthProvider.credential(u.email, cur));
       await updatePassword(u, npw);
+      updateQuickPassword(u.uid, npw);
       setCur('');
       setNpw('');
       setNpw2('');

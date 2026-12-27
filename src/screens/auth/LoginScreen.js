@@ -12,6 +12,8 @@ import { adminExists, requestLoginOtp, loginWithOtp } from '../../services/db';
 import { colors } from '../../theme';
 import { friendlyAuthError } from '../../utils/format';
 import { APP_BUILD } from '../../version';
+import { getQuickLogin, saveQuickLogin, clearQuickLogin, checkMpin, askBiometric, biometricKind, markJustLoggedIn } from '../../services/appLock';
+import { LockView } from '../../components/AppLock';
 
 // Plain reason when the email-code service isn't reachable or set up
 function otpError(e) {
@@ -34,6 +36,57 @@ export default function LoginScreen({ navigation }) {
   const [code, setCode] = useState('');
   const [codeSent, setCodeSent] = useState(false);
   const [cooldown, setCooldown] = useState(0);
+  // a phone used before: MPIN / fingerprint instead of the password
+  const [quick, setQuick] = useState(null);
+  const [qPin, setQPin] = useState('');
+  const [qErr, setQErr] = useState('');
+  const [qTries, setQTries] = useState(0);
+  const [qBusy, setQBusy] = useState(false);
+  const [kind, setKind] = useState(null);
+  useEffect(() => {
+    getQuickLogin().then((q) => {
+      if (!q) return;
+      setQuick(q);
+      setEmail(q.email);
+      biometricKind().then(setKind);
+      if (q.settings.biometric) setTimeout(() => quickBio(q), 400);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const quickSignIn = async (q) => {
+    setQBusy(true);
+    try {
+      markJustLoggedIn();
+      await signInWithEmailAndPassword(auth, q.email, q.password);
+    } catch (e) {
+      const c = String((e && e.code) || '');
+      setQBusy(false);
+      if (/wrong-password|invalid-credential|user-not-found|user-disabled/.test(c)) {
+        clearQuickLogin();
+        setQuick(null);
+        Alert.alert('Log in with password', 'Your password was changed. Please log in with the new password once.');
+      } else setQErr(friendlyAuthError(e));
+    }
+  };
+  const quickBio = async (q = quick) => {
+    if (q && q.settings.biometric && (await askBiometric('Log in to My Family Manager'))) quickSignIn(q);
+  };
+  const quickKey = async (d) => {
+    if (d === 'del') return setQPin((p) => p.slice(0, -1));
+    const next = (qPin + d).slice(0, 4);
+    setQPin(next);
+    setQErr('');
+    if (next.length < 4) return;
+    if (await checkMpin(quick.uid, next)) return quickSignIn(quick);
+    const t = qTries + 1;
+    setQTries(t);
+    setQPin('');
+    if (t >= 5) {
+      clearQuickLogin();
+      setQuick(null);
+      Alert.alert('Too many tries', 'Please log in with your password.');
+    } else setQErr(`Wrong MPIN · ${5 - t} tr${5 - t === 1 ? 'y' : 'ies'} left`);
+  };
 
   useEffect(() => {
     if (cooldown <= 0) return undefined;
@@ -79,7 +132,10 @@ export default function LoginScreen({ navigation }) {
     if (!email || !password) return Alert.alert('Missing details', 'Enter your email and password.');
     setBusy(true);
     try {
-      await signInWithEmailAndPassword(auth, email.trim(), password);
+      markJustLoggedIn();
+      const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
+      // remember this phone: next time the MPIN / fingerprint is enough
+      saveQuickLogin(cred.user.uid, email.trim(), password);
     } catch (e) {
       Alert.alert('Login failed', friendlyAuthError(e));
     } finally {
@@ -89,6 +145,24 @@ export default function LoginScreen({ navigation }) {
 
   const insets = useSafeAreaInsets();
   const { width, height } = Dimensions.get('window');
+  if (quick)
+    return (
+      <View style={{ flex: 1 }}>
+        <StatusBar style="light" />
+        <LockView
+          title="Welcome back"
+          settings={quick.settings}
+          kind={kind}
+          pin={qPin}
+          err={qErr}
+          busy={qBusy}
+          onKey={quickKey}
+          onBio={() => quickBio()}
+          footer="Log in with password instead"
+          onFooter={() => setQuick(null)}
+        />
+      </View>
+    );
   return (
     <View style={{ flex: 1, backgroundColor: '#0B3D2A' }}>
       <StatusBar style="light" />
