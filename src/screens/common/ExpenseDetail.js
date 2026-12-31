@@ -326,6 +326,15 @@ export default function ExpenseDetail({ route, navigation }) {
           <Button title={`Reopen: ${money(Number(e.amount) - Number(e.paidAmount || 0))} pending`} icon="refresh" onPress={() => run(() => api.reopenAsPartial(e, profile), 'Back to Part paid. Record the rest when you pay it.')} />
         </Card>
       ) : null}
+      {e.userPaid ? (
+        <Card style={{ backgroundColor: ['paid', 'settled', 'processed'].includes(e.status) ? '#E8F5E9' : '#E3F2FD', borderWidth: 1, borderColor: ['paid', 'settled', 'processed'].includes(e.status) ? '#66BB6A' : '#64B5F6' }}>
+          <Text style={{ fontWeight: '800', color: colors.text }}>💵 {e.userPaid.byName} already paid {money(e.userPaid.amount)}</Text>
+          <Text style={{ color: colors.muted, marginTop: 2 }}>
+            {e.userPaid.mode} · {fmtDate(e.userPaid.date)} ·{' '}
+            {['paid', 'settled', 'processed'].includes(e.status) ? 'Repaid ✓' : e.status === 'partial' ? `Repaid ${money(e.paidAmount || 0)} so far` : 'To be repaid to them: the payment you record is the repayment'}
+          </Text>
+        </Card>
+      ) : null}
       {er ? (
         <Card style={{ backgroundColor: '#FFF8E1', borderWidth: 1, borderColor: '#FFB300' }}>
           <Text style={{ color: '#E65100', fontWeight: '800' }}>✎ Edit waiting for admin approval</Text>

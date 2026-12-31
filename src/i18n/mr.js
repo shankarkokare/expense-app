@@ -2570,5 +2570,9 @@ export default {
  "Money hidden for this person": "या व्यक्तीसाठी पैसे विभाग लपवलेला",
  "Money is not switched on for you. Ask the admin to give you access.": "तुमच्यासाठी पैसे विभाग सुरू केलेला नाही. ॲडमिनला प्रवेश देण्यास सांगा.",
  "Tap to return": "परत जाण्यासाठी टॅप करा",
- "Sharing screen": "स्क्रीन शेअर चालू"
+ "Sharing screen": "स्क्रीन शेअर चालू",
+ "Repaid ✓": "परत दिले ✓",
+ "{0} already paid {1}": "{0} यांनी आधीच {1} दिले",
+ "To be repaid to them: the payment you record is the repayment": "त्यांना परत द्यायचे: तुम्ही नोंदवलेले पेमेंट म्हणजेच परतफेड",
+ "Repaid {0} so far": "आतापर्यंत {0} परत दिले"
 };

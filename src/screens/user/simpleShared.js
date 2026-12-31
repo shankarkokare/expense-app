@@ -32,7 +32,7 @@ export function statusLook(e) {
   if (s === 'info_requested') return { emoji: '❓', en: 'Info needed', mr: 'माहिती हवी', color: '#C62828', group: 'wait' };
   if (s === 'approved' || s === 'processing') return { emoji: '✅', en: 'Approved', mr: 'मंजूर', color: '#1B7F5A', group: 'ok' };
   if (s === 'partial') return { emoji: '💰', en: 'Part paid', mr: 'काही पैसे दिले', color: '#2D6CDF', group: 'paid' };
-  if (['paid', 'processed', 'settled', 'review'].includes(s)) return { emoji: '💰', en: 'Paid', mr: 'पैसे दिले', color: '#2D6CDF', group: 'paid' };
+  if (['paid', 'processed', 'settled', 'review'].includes(s)) return e.userPaid ? { emoji: '💰', en: 'Repaid to you', mr: 'पैसे परत मिळाले', color: '#2D6CDF', group: 'paid' } : { emoji: '💰', en: 'Paid', mr: 'पैसे दिले', color: '#2D6CDF', group: 'paid' };
   if (s === 'rejected') return { emoji: '❌', en: 'Rejected', mr: 'नाकारले', color: '#C62828', group: 'no' };
   return { emoji: '🚫', en: 'Cancelled', mr: 'रद्द', color: '#9AA39F', group: 'no' };
 }

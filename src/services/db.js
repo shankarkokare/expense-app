@@ -324,6 +324,11 @@ export async function createExpense(profile, d) {
     updatedAt: serverTimestamp(),
     history: [hist(d.forUser ? `Request raised by ${profile.name} on behalf of ${d.forUser.name}` : 'Request created', profile)],
   };
+  // A user paid it from their own pocket: approval and payment work as usual; the payment repays the user
+  if (d.userPaid && profile.role === 'user' && Number(d.userPaid.amount) > 0) {
+    data.userPaid = { amount: Number(d.userPaid.amount), mode: d.userPaid.mode || 'Cash', date: d.userPaid.date || d.expenseDate, by: profile.id, byName: profile.name };
+    data.history.push(hist(`Already paid by ${profile.name} (${data.userPaid.mode}, ${money0(data.userPaid.amount)}) · to be repaid to them`, profile));
+  }
   // Supervisor already paid: it goes straight to "Paid · admin to review"
   if (d.paid && profile.role === 'supervisor') {
     Object.assign(data, {

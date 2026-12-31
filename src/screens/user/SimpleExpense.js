@@ -90,6 +90,7 @@ export default function SimpleExpense({ navigation, route }) {
       if (!f.event) return 'event';
     } else if (f.category === 'other') {
       if (!f.freeDone) return 'free';
+      if (f.userPaid === undefined) return f.paidAsk ? (f.paidMode && !(effAmount > 0) ? 'paidAmt' : 'paidHow') : 'paid';
       if (f.bill === undefined) return 'photo';
       return 'confirm';
     } else if (whatOpts.length && !f.subType && !f.whatOther) return 'what';
@@ -100,10 +101,12 @@ export default function SimpleExpense({ navigation, route }) {
       if (!f.more) return 'more';
     }
     if ((!(f.amount > 0) && !f.asPerBill && !(total > 0)) || f.forceAmount) return 'amount';
+    // did the user already pay it from their own pocket?
+    if (f.userPaid === undefined) return f.paidAsk ? (f.paidMode && !(effAmount > 0) ? 'paidAmt' : 'paidHow') : 'paid';
     if (f.bill === undefined) return 'photo';
     return 'confirm';
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [f, lineMode, whatOpts.length, total]);
+  }, [f, lineMode, whatOpts.length, total, effAmount]);
 
   // a single crop / event is chosen by itself; labour / goods start with an empty line; the total fills the amount
   useEffect(() => {
@@ -156,6 +159,9 @@ export default function SimpleExpense({ navigation, route }) {
     more: L(`Add another ${word}?`, `आणखी ${word} आहे का?`),
     text: L('Write or say what it is for', 'कशासाठी ते लिहा किंवा सांगा'),
     amount: L('How many rupees in total?', 'एकूण किती रुपये?'),
+    paid: L('Have you already paid this yourself?', 'हे पैसे तुम्ही आधीच दिले आहेत का?'),
+    paidHow: L('How did you pay?', 'कसे दिले?'),
+    paidAmt: L('How much did you pay?', 'तुम्ही किती रुपये दिले?'),
     photo: L('Do you have a photo of the bill?', 'बिलाचा फोटो आहे का?'),
     confirm: L('Is this right?', 'बरोबर आहे का?'),
   }[step];
@@ -164,6 +170,7 @@ export default function SimpleExpense({ navigation, route }) {
     amount: L('Filled from the rates — change it if the bill is different', 'दरानुसार भरले — बिल वेगळे असल्यास बदला'),
     labour: L('e.g. "Ramesh, 5 days, 400"', 'उदा. "रमेश, पाच दिवस, चारशे"'),
     photo: L('If you have it, take a photo. If not, that is fine.', 'असेल तर फोटो काढा. नसेल तरी चालेल.'),
+    paid: L('If you paid from your own money, the admin will pay you back.', 'स्वतःच्या पैशातून दिले असल्यास ॲडमिन तुम्हाला परत देतील.'),
   }[step];
 
   // ---------- understanding speech ----------
@@ -299,6 +306,19 @@ export default function SimpleExpense({ navigation, route }) {
       if (has(text, BILL_WORDS) && !n) return { asPerBill: true, forceAmount: false };
       return n && n > 0 ? { amount: n, asPerBill: false, forceAmount: false } : null;
     }
+    if (step === 'paid') {
+      const yn = yesNo(alts);
+      if (yn === true) return { paidAsk: true };
+      if (yn === false) return { userPaid: null };
+      return null;
+    }
+    if (step === 'paidHow') {
+      const mode = has(text, ['upi', 'phonepe', 'phone pe', 'gpay', 'google pay', 'paytm', 'फोनपे', 'फोन पे', 'गुगल पे', 'यूपीआय', 'युपीआय', 'ऑनलाइन', 'online']) ? 'UPI' : has(text, ['bank', 'बँक', 'transfer', 'ट्रान्सफर', 'neft']) ? 'Bank Transfer' : has(text, ['cash', 'रोख', 'कॅश', 'हातात', 'नगद']) ? 'Cash' : null;
+      if (!mode) return null;
+      const amt = n && n > 0 ? n : effAmount;
+      return amt > 0 ? { userPaid: { amount: amt, mode } } : { paidMode: mode };
+    }
+    if (step === 'paidAmt') return n && n > 0 ? { userPaid: { amount: n, mode: f.paidMode } } : null;
     if (step === 'photo') {
       const yn = yesNo(alts);
       if (yn === false) return { bill: null };
@@ -438,7 +458,7 @@ export default function SimpleExpense({ navigation, route }) {
     return `${mrName(l.itemName)}${Number(l.qty) > 0 ? ` · ${l.qty} ${U(l.unit)}` : ''}${Number(l.rate) > 0 ? ` × ₹${l.rate}` : ''}`;
   };
   const summarySpoken = () =>
-    [typeLabel && typeLabel.label, f.crop && `${mrName(f.crop.cropName)} ${placeName(f.crop.farmName)}`, f.category === 'farm' && f.subTypeLabel && mrName(f.subTypeLabel), f.event && mrName(f.event.name), f.category !== 'farm' && f.subTypeLabel && mrName(f.subTypeLabel), f.desc, f.category === 'other' ? `${f.freeName || ''} ${f.freeQty || ''}` : null, ...(f.lines || []).map((l) => lineText(l).replace(/[·×₹]/g, ' ')), f.asPerBill ? L('amount as per bill', 'रक्कम बिलाप्रमाणे') : rupeesText(effAmount, lang)]
+    [typeLabel && typeLabel.label, f.crop && `${mrName(f.crop.cropName)} ${placeName(f.crop.farmName)}`, f.category === 'farm' && f.subTypeLabel && mrName(f.subTypeLabel), f.event && mrName(f.event.name), f.category !== 'farm' && f.subTypeLabel && mrName(f.subTypeLabel), f.desc, f.category === 'other' ? `${f.freeName || ''} ${f.freeQty || ''}` : null, ...(f.lines || []).map((l) => lineText(l).replace(/[·×₹]/g, ' ')), f.asPerBill ? L('amount as per bill', 'रक्कम बिलाप्रमाणे') : rupeesText(effAmount, lang), f.userPaid ? L('you already paid it', 'तुम्ही आधीच दिले') : null]
       .filter(Boolean)
       .join('. ');
 
@@ -482,6 +502,7 @@ export default function SimpleExpense({ navigation, route }) {
         expenseDate: todayISO(),
         vendor: null,
         forUser: null,
+        userPaid: f.userPaid ? { amount: f.userPaid.amount, mode: f.userPaid.mode, date: todayISO() } : null,
       };
       if (f.category === 'other') {
         const q = String(f.freeQty || '').trim();
@@ -508,7 +529,7 @@ export default function SimpleExpense({ navigation, route }) {
   };
 
   // ---------- pieces ----------
-  const stepNo = { type: 0, free: 2, crop: 1, work: 1, event: 1, what: 1, pick: 2, qty: 2, labour: 2, pumps: 2, more: 2, text: 2, amount: 3, photo: 4, confirm: 5 }[step] || 0;
+  const stepNo = { type: 0, paid: 4, paidHow: 4, paidAmt: 4, free: 2, crop: 1, work: 1, event: 1, what: 1, pick: 2, qty: 2, labour: 2, pumps: 2, more: 2, text: 2, amount: 3, photo: 4, confirm: 5 }[step] || 0;
   const crumbs = [typeLabel && `${typeLabel.emoji} ${typeLabel.label}`, f.crop && placeName(f.crop.farmName), f.subTypeLabel && mrName(f.subTypeLabel), f.event && mrName(f.event.name), f.lines.length ? `${f.lines.length} ${word}` : null].filter(Boolean).join(' · ');
 
   const Option = ({ o, onPress }) => (
@@ -637,6 +658,37 @@ export default function SimpleExpense({ navigation, route }) {
         </TouchableOpacity>
       </View>
     );
+  else if (step === 'paid')
+    body = (
+      <View style={{ flexDirection: 'row', gap: 12, marginTop: 16 }}>
+        <TouchableOpacity activeOpacity={0.85} onPress={() => tap({ userPaid: null })} style={{ flex: 1, backgroundColor: '#fff', borderWidth: 2, borderColor: '#E3E8E5', borderRadius: 24, paddingVertical: 20, alignItems: 'center' }}>
+          <Text style={{ fontSize: 48 }}>⏳</Text>
+          <Text style={{ fontSize: 17, fontWeight: '800', color: '#1A1F1C', textAlign: 'center' }}>{L('No, not paid yet', 'नाही, अजून दिले नाहीत')}</Text>
+        </TouchableOpacity>
+        <TouchableOpacity activeOpacity={0.85} onPress={() => tap({ paidAsk: true })} style={{ flex: 1, backgroundColor: '#E8F5E9', borderWidth: 2, borderColor: G, borderRadius: 24, paddingVertical: 20, alignItems: 'center' }}>
+          <Text style={{ fontSize: 48 }}>💵</Text>
+          <Text style={{ fontSize: 17, fontWeight: '800', color: G, textAlign: 'center' }}>{L('Yes, I paid it', 'हो, मी दिले')}</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  else if (step === 'paidHow')
+    body = (
+      <View style={{ marginTop: 14 }}>
+        {effAmount > 0 ? <Text style={{ textAlign: 'center', fontSize: 30, fontWeight: '800', color: G, marginBottom: 8 }}>₹{effAmount.toLocaleString('en-IN')}</Text> : null}
+        {[
+          ['💵', 'Cash', L('Cash', 'रोख')],
+          ['📱', 'UPI', L('UPI / PhonePe / GPay', 'फोनपे / GPay / UPI')],
+          ['🏦', 'Bank Transfer', L('Bank Transfer', 'बँक ट्रान्सफर')],
+        ].map(([e, k, label]) => (
+          <TouchableOpacity key={k} activeOpacity={0.85} onPress={() => tap(effAmount > 0 ? { userPaid: { amount: effAmount, mode: k } } : { paidMode: k })} style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderWidth: 2, borderColor: '#E3E8E5', borderRadius: 20, padding: 14, marginBottom: 10 }}>
+            <Text style={{ fontSize: 34, width: 52, textAlign: 'center' }}>{e}</Text>
+            <Text style={{ flex: 1, fontSize: 19, fontWeight: '800', color: '#1A1F1C' }}>{label}</Text>
+            <Ionicons name="chevron-forward" size={22} color="#9AA39F" />
+          </TouchableOpacity>
+        ))}
+      </View>
+    );
+  else if (step === 'paidAmt') body = <AmountPad lang={lang} L={L} value={f.paidPad || ''} setValue={(v) => setF((s) => ({ ...s, paidPad: v }))} onDone={(n) => tap({ userPaid: { amount: n, mode: f.paidMode } })} />;
   else if (step === 'photo')
     body = (
       <View style={{ marginTop: 18 }}>
@@ -659,6 +711,7 @@ export default function SimpleExpense({ navigation, route }) {
       f.category === 'other' && ['📝', L('Expense', 'खर्च'), `${f.freeName}${f.freeQty ? ` · ${f.freeQty}` : ''}`, { freeDone: false }],
       ...f.lines.map((l, i) => [lineMode === 'labour' ? '👷' : itemEmoji(l.itemName), `${i + 1}.`, `${lineText(l)}${l.crop && f.category === 'farm' && !f.crop ? `\n→ ${mrName(l.crop.cropName)} · ${placeName(l.crop.farmName)}` : ''}`, { lines: f.lines.filter((_, j) => j !== i), more: f.lines.length > 1 }]),
       ['💰', L('Amount', 'रक्कम'), f.asPerBill ? L('As per bill', 'बिलाप्रमाणे') : `₹${effAmount}`, f.category === 'other' ? { freeDone: false } : { amount: null, asPerBill: false, pad: String(effAmount || ''), forceAmount: true }],
+      ['💵', L('Paid by me', 'मी दिले का?'), f.userPaid ? `${L('Yes', 'हो')} · ₹${f.userPaid.amount} · ${f.userPaid.mode === 'Cash' ? L('Cash', 'रोख') : f.userPaid.mode === 'UPI' ? 'UPI' : L('Bank', 'बँक')}` : L('Not paid yet', 'अजून नाही'), { userPaid: undefined, paidAsk: false, paidMode: null, paidPad: '' }],
       ['📅', L('Day', 'दिवस'), L('Today', 'आज'), null],
       ['📷', L('Bill', 'बिल'), f.bill ? L('Photo added ✓', 'फोटो जोडला ✓') : L('No photo', 'फोटो नाही'), { bill: undefined }],
     ].filter(Boolean);
