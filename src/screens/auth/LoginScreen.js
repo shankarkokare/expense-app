@@ -12,7 +12,7 @@ import { adminExists, requestLoginOtp, loginWithOtp } from '../../services/db';
 import { colors } from '../../theme';
 import { friendlyAuthError } from '../../utils/format';
 import { APP_BUILD } from '../../version';
-import { getQuickLogin, saveQuickLogin, clearQuickLogin, checkMpin, askBiometric, biometricKind, markJustLoggedIn } from '../../services/appLock';
+import { getQuickLogin, saveQuickLogin, clearQuickLogin, checkMpin, askBiometric, biometricKind, markJustLoggedIn, takeLoggedOut } from '../../services/appLock';
 import { LockView } from '../../components/AppLock';
 
 // Plain reason when the email-code service isn't reachable or set up
@@ -44,12 +44,13 @@ export default function LoginScreen({ navigation }) {
   const [qBusy, setQBusy] = useState(false);
   const [kind, setKind] = useState(null);
   useEffect(() => {
+    const afterLogout = takeLoggedOut();
     getQuickLogin().then((q) => {
       if (!q) return;
       setQuick(q);
       setEmail(q.email);
       biometricKind().then(setKind);
-      if (q.settings.biometric) setTimeout(() => quickBio(q), 400);
+      if (q.settings.biometric && !afterLogout) setTimeout(() => quickBio(q), 400);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

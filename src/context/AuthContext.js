@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
-import { doc, onSnapshot, updateDoc } from 'firebase/firestore';
+import { doc, onSnapshot, updateDoc, deleteDoc } from 'firebase/firestore';
+import { markLoggedOut } from '../services/appLock';
 import { auth, db } from '../firebase';
 
 const AuthContext = createContext(null);
@@ -60,7 +61,24 @@ export function AuthProvider({ children }) {
     return ok;
   };
 
-  const value = { user, profile, loading, emailVerified, refreshVerification, logout: () => signOut(auth) };
+  // Log out: this phone stops getting call notifications for the account, then the session ends.
+  const logout = async () => {
+    markLoggedOut();
+    const u = auth.currentUser;
+    if (u) {
+      try {
+        await Promise.race([deleteDoc(doc(db, 'pushTokens', u.uid)), new Promise((r) => setTimeout(r, 3000))]);
+      } catch {}
+    }
+    try {
+      await signOut(auth);
+    } catch {
+      setUser(null);
+      setProfile(null);
+    }
+  };
+
+  const value = { user, profile, loading, emailVerified, refreshVerification, logout };
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

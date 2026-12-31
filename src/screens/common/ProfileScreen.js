@@ -213,7 +213,14 @@ export default function ProfileScreen() {
         ) : null}
       </Group>
 
-      <TouchableOpacity onPress={logout} activeOpacity={0.8} style={{ marginTop: 20, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: '#FDECEA', borderRadius: 16, paddingVertical: 13 }}>
+      <TouchableOpacity
+        onPress={() =>
+          Alert.alert('Log out?', 'You will need your MPIN, fingerprint or password to log in again.', [
+            { text: 'Cancel', style: 'cancel' },
+            { text: 'Log out', style: 'destructive', onPress: logout },
+          ])
+        }
+        activeOpacity={0.8} style={{ marginTop: 20, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: '#FDECEA', borderRadius: 16, paddingVertical: 13 }}>
         <Ionicons name="log-out-outline" size={18} color={colors.danger} style={{ marginRight: 8 }} />
         <Text style={{ color: colors.danger, fontWeight: '800', fontSize: 14 }}>Log out</Text>
       </TouchableOpacity>

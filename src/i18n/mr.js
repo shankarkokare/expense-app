@@ -2574,5 +2574,7 @@ export default {
  "Repaid ✓": "परत दिले ✓",
  "{0} already paid {1}": "{0} यांनी आधीच {1} दिले",
  "To be repaid to them: the payment you record is the repayment": "त्यांना परत द्यायचे: तुम्ही नोंदवलेले पेमेंट म्हणजेच परतफेड",
- "Repaid {0} so far": "आतापर्यंत {0} परत दिले"
+ "Repaid {0} so far": "आतापर्यंत {0} परत दिले",
+ "Log out?": "लॉग आउट करायचे?",
+ "You will need your MPIN, fingerprint or password to log in again.": "पुन्हा लॉग इन करण्यासाठी तुमचा MPIN, फिंगरप्रिंट किंवा पासवर्ड लागेल."
 };

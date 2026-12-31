@@ -72,6 +72,14 @@ const QUICK = 'quick_login_v1';
 let justIn = 0;
 export const markJustLoggedIn = () => (justIn = Date.now());
 export const justLoggedIn = () => Date.now() - justIn < 60 * 1000;
+// logged out by hand: the login screen must not pop the fingerprint up again by itself
+let loggedOut = false;
+export const markLoggedOut = () => (loggedOut = true);
+export const takeLoggedOut = () => {
+  const v = loggedOut;
+  loggedOut = false;
+  return v;
+};
 export async function saveQuickLogin(uid, email, password) {
   try {
     await SecureStore.setItemAsync(QUICK, JSON.stringify({ uid, email, password }));
