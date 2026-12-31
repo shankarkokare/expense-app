@@ -11,7 +11,13 @@
       }
     },
     "android": {
-      "package": "com.beshankar.expense"
+      "package": "com.beshankar.expense",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundImage": "./assets/adaptive-bg.png",
+        "backgroundColor": "#1B7F5A",
+        "monochromeImage": "./assets/adaptive-mono.png"
+      }
     },
     "plugins": [
       [
@@ -58,6 +64,15 @@
       "eas": {
         "projectId": "5a426abc-e2f8-4326-aed5-120881f7935a"
       }
+    },
+    "icon": "./assets/icon.png",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#0F6B48"
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
     }
   }
 }
